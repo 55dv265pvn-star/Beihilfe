@@ -233,7 +233,7 @@ async function save(){try{await Store.saveState()}catch(e){console.error(e);aler
 const DEFAULT_STATE=()=>({
   version:2,
   settings:{pkvName:'DBV (AXA)',beihilfeName:'Beihilfe NRW',model:'claude-sonnet-5-5',lastBackup:null,familie:'',absender:'',beihilfeNr:'',versNr:'',beihilfeAnschrift:'Zentrale Scanstelle Beihilfe\n32746 Detmold'},
-  feedback:[], log:[],
+  feedback:[], log:[], aufgaben:[],
   personen:[
     {id:'p_b',name:'Ich',kuerzel:'B',satz:70},
     {id:'p_e',name:'Ehepartner',kuerzel:'E',satz:70},
@@ -257,7 +257,7 @@ function normalizeState(s){
   s.rechnungen.forEach(r=>{r.dateiIds=r.dateiIds||[];});
   s.bescheide.forEach(b=>{b.dateiIds=b.dateiIds||[];b.positionen=b.positionen||[];});
   s.boni.forEach(b=>{b.dateiIds=b.dateiIds||[];});
-  s.feedback=Array.isArray(s.feedback)?s.feedback:[]; s.log=Array.isArray(s.log)?s.log:[];
+  s.feedback=Array.isArray(s.feedback)?s.feedback:[]; s.log=Array.isArray(s.log)?s.log:[]; s.aufgaben=Array.isArray(s.aufgaben)?s.aufgaben:[];
   s.version=2; return s;
 }
 const P=id=>S.personen.find(p=>p.id===id);
@@ -353,6 +353,7 @@ const SCHEMA={type:'object',required:['dokumente'],properties:{dokumente:{type:'
   bescheid:{type:'object',properties:{datum:{type:'string'},antragsnummer:{type:'string'},gesamt_erstattet:NUM,positionen:{type:'array',items:{type:'object',properties:{
     patient:{type:'string'},beleg:{type:'string',description:'Beleg-Nr. laut Bescheid'},rechnungsdatum:{type:'string'},rechnungsbetrag:NUM,leistungserbringer:{type:'string'},leistungsart:{type:'string'},beihilfefaehig:NUM,satz:NUM,erstattet:NUM,grund:{type:'string'}}}}}},
   bonus:{type:'object',properties:{art:{type:'string'},jahr:{type:'string'},datum:{type:'string'},betrag:NUM,patient:{type:'string'}}},
+  aufgaben:{type:'array',description:'Aufforderungen an den Empfänger, selbst etwas zu tun',items:{type:'object',properties:{text:{type:'string'},frist:{type:'string',description:'JJJJ-MM-TT oder leer'},bezug:{type:'string',description:'z. B. Beleg-Nr., Person, Rechnung'}}}},
   hinweis:{type:'string'}}}}}};
 
 function buildPrompt(){
@@ -377,6 +378,8 @@ Regeln:
 - Rechnung: "betrag" ist der zu zahlende Gesamtbetrag (Endsumme), "datum" das Rechnungsdatum.
 - Beihilfebescheid: Jede Belegzeile der Berechnungstabelle ist eine Position. "erstattet" = anteilige Beihilfe dieser Zeile, "satz" = Bemessungssatz in Prozent, "beihilfefaehig" = beihilfefähige Aufwendung. Ordne Kürzungs- oder Ablehnungsgründe aus dem Bescheidtext über die Beleg-Nr. der richtigen Position zu und fasse sie in einem Satz zusammen (z. B. "Schwellenwert 2,3-fach überschritten ohne ausreichende Begründung", "Beleg bereits in Antrag 154 eingereicht").
 - PKV-Abrechnung: Jede abgerechnete Rechnung ist eine Position; "erstattet" = Erstattungsbetrag; "satz" und "beihilfefaehig" = null.
+- "aufgaben": Lies den GESAMTEN Text aller Seiten, auch Freitext, Anmerkungen, Fußnoten und handschriftliche Vermerke. Erfasse jede Aufforderung, bei der der Empfänger selbst etwas tun soll – z. B. Unterlagen oder Nachweise nachreichen, Verordnung/Rezept vorlegen, Formular ausfüllen, Kostenvoranschlag einholen, Rückfrage beantworten, Betrag zurückzahlen. "text" = kurze, konkrete Handlungsanweisung (z. B. "Ärztliche Verordnung für Physiotherapie Lina nachreichen"), "frist" falls genannt, "bezug" = Beleg-Nr./Person/Rechnung, falls erkennbar.
+  NICHT als Aufgabe: Rechtsbehelfsbelehrung, allgemeine Standardtexte und Vorbehalte ohne konkrete Aufforderung (z. B. Einkünftegrenze des Ehegatten „auf Anforderung nachweisen“), Kontaktdaten, Zahlungsziele auf Arztrechnungen.
 - Nichts erfinden: Was nicht im Dokument steht, ist null bzw. "".`;
 }
 function apiError(status,msg){
@@ -517,6 +520,10 @@ function vUebersicht(){
   S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='differenz'){const tip=ratschlaege(r)[0]; todo.push({cls:'rot',ic:'❗',t:`${eur(c.rest)} nicht erstattet`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'}${tip?' · Tipp: '+tip.t:''}`,act:'openR',arg:r.id});}});
   S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='teilweise'){const fehlt=c.hasB?S.settings.pkvName:'Beihilfe'; const eing=c.hasB?r.eingereichtP:r.eingereichtB;
     if(!eing) todo.push({cls:'gelb',ic:'📨',t:`Noch bei ${fehlt} einreichen`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ${eur(c.betrag)}`,act:'openR',arg:r.id});}});
+  S.aufgaben.filter(a=>!a.erledigt).sort((a,b)=>(a.frist||'9999').localeCompare(b.frist||'9999')).forEach(a=>{
+    const d=a.frist?daysBetween(today(),a.frist):null;
+    todo.unshift({cls:d!=null&&d<=7?'rot':'gelb',ic:'📌',t:a.text,s:[a.frist?(d<0?`Frist überschritten (${dDE(a.frist)})`:`Frist ${dDE(a.frist)} – noch ${d} Tag${d===1?'':'e'}`):'ohne Frist',a.quelle].filter(Boolean).join(' · '),act:'openTask',arg:a.id});
+  });
   S.rechnungen.forEach(r=>{const l=wartetLange(r); if(l.length) todo.push({cls:'gelb',ic:'⏳',t:`Über 6 Wochen kein Bescheid (${l.join(', ')})`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ggf. nachfragen`,act:'openR',arg:r.id});});
 
   // Banner
@@ -543,7 +550,7 @@ function vUebersicht(){
     <div class="stat rot"><div class="l">Eigenanteil / nicht erstattet</div><div class="v">${eur(eigen)}</div></div>
     <div class="stat gruen"><div class="l">Boni & Rückerstattungen</div><div class="v">${eur(boni)}</div></div>
   </div>
-  <h2>Handlungsbedarf <span class="pill">${todo.length}</span></h2>
+  <div class="row" style="margin:22px 0 10px"><h2 style="margin:0">Handlungsbedarf <span class="pill">${todo.length}</span></h2><span class="spacer"></span><button class="btn sm" data-act="newTask">+ Aufgabe</button></div>
   <div class="list">${todo.length?todo.map(t=>`<div class="todo ${t.cls}" data-act="${t.act}" data-arg="${esc(t.arg)}"><div class="ic">${t.ic}</div><div class="main" style="flex:1;min-width:0"><div style="font-weight:600">${esc(t.t)}</div><div class="small muted">${esc(t.s)}</div></div><div class="muted">›</div></div>`).join(''):'<div class="empty">✓ Alles erledigt – nichts zu tun.</div>'}</div>
   ${rows?`<h2>Nach Person</h2><div class="card scroll"><table class="t"><thead><tr><th>Person</th><th class="n">Anz.</th><th class="n">Rechnungen</th><th class="n">Erstattet</th><th class="n">Eigenanteil</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
   ${!S.rechnungen.length?`<div class="card" style="margin-top:16px"><b>So startest du:</b><ol class="small" style="margin:8px 0 0;padding-left:18px"><li>Unten rechts auf „📷 Scannen“ tippen.</li><li>Rechnung oder Bescheid fotografieren – bei mehreren Seiten jede Seite nacheinander.</li><li>„Auswerten“ tippen, Ergebnis prüfen, übernehmen.</li><li>Beim Einreichen die Rechnungen als „eingereicht“ markieren (Tab Rechnungen).</li></ol></div>`:''}`;
@@ -646,7 +653,7 @@ function vEinstellungen(){
   </div>
   <h2>Gefahrenzone</h2>
   <div class="card"><button class="btn sm dng" data-act="wipe">Alle Daten löschen</button></div>
-  <div class="small muted" style="margin:14px 0;text-align:center">Beihilfe-Tracker v2.1</div>`;
+  <div class="small muted" style="margin:14px 0;text-align:center">Beihilfe-Tracker v2.2</div>`;
 }
 
 /* ================= Ratschläge: Was tun, wenn Geld fehlt? ================= */
@@ -735,15 +742,59 @@ Regeln: Deutsch, sachlich-höflich, maximal eine Seite. Ort und Datum "${dDE(tod
   }catch(e){logErr('Brief: '+e.message);$('#br_body',sh).innerHTML=`<div class="banner rot">${esc(e.message)}</div>`;}
 }
 
+/* ================= Aufgaben ================= */
+function aufgabenReviewHTML(res){
+  const as=Array.isArray(res.aufgaben)?res.aufgaben.filter(a=>a&&a.text):[];
+  return `<div class="sec" id="rv_tasks"><h4>📌 Aufgaben aus dem Dokument ${as.length?`<span class="pill">${as.length}</span>`:''}</h4>
+    ${as.length?'':'<div class="small muted">Keine Aufforderung erkannt. Steht im Dokument trotzdem etwas, das du erledigen musst? Hier ergänzen:</div>'}
+    <div id="rv_tlist">${as.map(a=>taskRow(a.text+(a.bezug&&!a.text.includes(a.bezug)?` (${a.bezug})`:''),normDate(a.frist),true)).join('')}</div>
+    <button class="btn sm" style="margin-top:6px" data-act="addTaskRow">+ Aufgabe ergänzen</button></div>`;
+}
+function taskRow(text,frist,on){
+  return `<div class="trow" style="display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center;margin-top:8px">
+    <input type="checkbox" data-k="on" ${on?'checked':''} style="width:20px;height:20px">
+    <input data-k="text" value="${esc(text)}" placeholder="Was ist zu tun?">
+    <span class="small muted" style="grid-column:1">bis</span><input type="date" data-k="frist" value="${esc(frist||'')}"></div>`;
+}
+function takeTasks(ref,quelle){
+  let n=0;
+  $$('#rv_tlist .trow',topSheet()).forEach(row=>{
+    const on=$('[data-k="on"]',row).checked, text=$('[data-k="text"]',row).value.trim();
+    if(!on||!text) return;
+    S.aufgaben.push({id:uid(),text,frist:$('[data-k="frist"]',row).value||'',quelle,ref,erledigt:false,erstellt:today(),notiz:''}); n++;
+  });
+  return n;
+}
+function openTask(id){
+  const isNew=!id; const a=id?S.aufgaben.find(x=>x.id===id):{id:uid(),text:'',frist:'',quelle:'',ref:null,erledigt:false,erstellt:today(),notiz:''};
+  if(!a) return;
+  openModal(`<h3>${isNew?'Neue Aufgabe':'Aufgabe'}</h3>${a.quelle?`<div class="sub">Aus: ${esc(a.quelle)}</div>`:''}
+    <label class="f">Was ist zu tun?<textarea id="tk_text" rows="2">${esc(a.text)}</textarea></label>
+    <label class="f" style="margin-top:8px">Frist<input type="date" id="tk_frist" value="${esc(a.frist)}"></label>
+    <label class="f" style="margin-top:8px">Notiz<input id="tk_notiz" value="${esc(a.notiz||'')}" placeholder="z. B. am 02.12. per Post nachgereicht"></label>
+    ${a.ref&&a.ref.typ==='bescheid'&&S.bescheide.some(b=>b.id===a.ref.id)?`<div style="margin-top:8px"><a href="#" data-act="openB" data-arg="${a.ref.id}">Bescheid ansehen ›</a></div>`:''}
+    ${a.ref&&a.ref.typ==='rechnung'&&S.rechnungen.some(r=>r.id===a.ref.id)?`<div style="margin-top:8px"><a href="#" data-act="openR" data-arg="${a.ref.id}">Rechnung ansehen ›</a></div>`:''}
+    <div class="acts">${!isNew?'<button class="btn dng" id="tk_del">Löschen</button><span class="spacer"></span>':''}<button class="btn" data-act="close">Abbrechen</button>
+    ${!isNew?`<button class="btn" id="tk_done">${a.erledigt?'Wieder öffnen':'✓ Erledigt'}</button>`:''}<button class="btn pri" id="tk_save">Speichern</button></div>`,sh=>{
+    const read=()=>{a.text=$('#tk_text',sh).value.trim();a.frist=$('#tk_frist',sh).value;a.notiz=$('#tk_notiz',sh).value.trim();};
+    const fin=async m=>{await save();closeModal();render();toast(m);};
+    $('#tk_save',sh).onclick=async()=>{read();if(!a.text){alert('Bitte beschreiben, was zu tun ist.');return;}if(isNew)S.aufgaben.push(a);fin('Gespeichert');};
+    if(!isNew){
+      $('#tk_done',sh).onclick=async()=>{read();a.erledigt=!a.erledigt;a.erledigtAm=a.erledigt?today():null;fin(a.erledigt?'Erledigt':'Wieder offen');};
+      $('#tk_del',sh).onclick=async()=>{if(!confirm('Aufgabe löschen?'))return;S.aufgaben=S.aufgaben.filter(x=>x.id!==a.id);fin('Gelöscht');};
+    }
+  });
+}
+
 /* ================= Fehlerprotokoll & Feedback ================= */
 function logErr(m){try{S.log.push({d:new Date().toISOString().slice(0,16).replace('T',' '),m:String(m).slice(0,200)});S.log=S.log.slice(-30);save();}catch(e){}}
 window.addEventListener('error',e=>logErr('JS: '+(e.message||'')+' @'+(e.lineno||'')));
 window.addEventListener('unhandledrejection',e=>logErr('Promise: '+(e.reason&&e.reason.message||e.reason)));
 function feedbackReport(){
   const cnt={};S.rechnungen.forEach(r=>{const s=calc(r).status;cnt[s]=(cnt[s]||0)+1});
-  return ['Beihilfe-Tracker Feedback-Bericht','Version: 2.1','Gerät: '+navigator.userAgent.replace(/\(.*?\)/,m=>m.split(';')[0]+')').slice(0,90),
+  return ['Beihilfe-Tracker Feedback-Bericht','Version: 2.2','Gerät: '+navigator.userAgent.replace(/\(.*?\)/,m=>m.split(';')[0]+')').slice(0,90),
     'Speicher: '+(idb?'IndexedDB':'localStorage')+' · Modell: '+S.settings.model,
-    `Bestand: ${S.rechnungen.length} Rechnungen, ${S.bescheide.length} Bescheide, ${S.boni.length} Boni`,
+    `Bestand: ${S.rechnungen.length} Rechnungen, ${S.bescheide.length} Bescheide, ${S.boni.length} Boni, ${S.aufgaben.length} Aufgaben`,
     'Status: '+Object.entries(cnt).map(([k,v])=>STATUS[k].l+' '+v).join(', '),'',
     'Wünsche/Probleme:',...(S.feedback.length?S.feedback.map(f=>`- ${f.text} (${dDE(f.datum)})`):['- keine']),'',
     'Fehlerprotokoll:',...(S.log.length?S.log.map(l=>`- ${l.d} ${l.m}`):['- keine'])].join('\n');
@@ -825,6 +876,7 @@ function openBescheid(id){
   openModal(`<h3>${b.typ==='beihilfe'?'Beihilfebescheid':esc(S.settings.pkvName)+'-Abrechnung'}</h3>
   <div class="sub">${dDE(b.datum)}${b.antragsnr?' · Antrag '+esc(b.antragsnr):''}${b.typ==='beihilfe'?' · Widerspruchsfrist bis '+dDE(addMonths(b.datum,1)):''}</div>
   <div class="scroll"><table class="t"><thead><tr><th>Position</th><th class="n">Rechnung</th><th class="n">Erstattet</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${(()=>{const as=S.aufgaben.filter(a=>a.ref&&a.ref.id===b.id);return as.length?`<div class="sec"><h4>📌 Aufgaben aus diesem Bescheid</h4>${as.map(a=>`<div class="row" style="padding:4px 0;cursor:pointer" data-act="openTask" data-arg="${a.id}"><span>${a.erledigt?'✅':'⬜️'}</span><span style="flex:1">${esc(a.text)}${a.frist?` <span class="muted small">bis ${dDE(a.frist)}</span>`:''}</span></div>`).join('')}</div>`:''})()}
   <div class="sec"><h4>📎 Bescheid</h4><div class="thumbs">${thumbsHTML(b.dateiIds,false)}</div></div>
   <div class="acts"><button class="btn dng" data-act="delB" data-arg="${b.id}">Bescheid löschen</button><span class="spacer"></span><button class="btn" data-act="close">Schließen</button></div>`);
 }
@@ -996,6 +1048,7 @@ function renderReview(){
       <option value="pkv" ${typ==='pkv'?'selected':''}>${esc(S.settings.pkvName)}-Abrechnung</option>
       <option value="bonus" ${typ==='bonus'?'selected':''}>Bonus / Beitragsrückerstattung</option></select></label>
     ${body}
+    ${aufgabenReviewHTML(res)}
     <div class="acts"><button class="btn" data-act="skipReview">${multi?'Überspringen':'Verwerfen'}</button><button class="btn pri" data-act="confirmReview">Übernehmen</button></div>`);
   sh.dataset.review='1';
 }
@@ -1020,7 +1073,7 @@ async function confirmReview(){
     if(dup&&!confirm('Eine Rechnung mit gleicher Person, gleichem Datum und Betrag gibt es schon. Trotzdem anlegen?')) return;
     const r={id:uid(),personId,datum,betrag,arzt:$('#rv_arzt').value.trim(),nummer:$('#rv_nummer').value.trim(),beschreibung:$('#rv_beschr').value.trim(),
       dateiIds:await storePages(pages),eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''};
-    S.rechnungen.push(r); await save(); nextReview('rechnungen','Rechnung gespeichert');
+    S.rechnungen.push(r); const na=takeTasks({typ:'rechnung',id:r.id},`Rechnung ${r.arzt||''} vom ${dDE(r.datum)}`); await save(); nextReview('rechnungen','Rechnung gespeichert'+(na?` · ${na} Aufgabe${na>1?'n':''}`:''));
   }else if(typ==='beihilfe'||typ==='pkv'){
     const datum=$('#rv_bdatum').value; if(!datum){alert('Bitte das Bescheiddatum angeben.');return;}
     const antrag=$('#rv_antrag').value.trim();
@@ -1047,11 +1100,11 @@ async function confirmReview(){
       r[k]=typ==='beihilfe'?{datum,erstattet:p.erst,beihilfefaehig:p.faehig,satz:p.satz,grund:p.grund,beleg:p.beleg,bescheidId:b.id}:{datum,beleg:p.beleg,erstattet:p.erst,grund:p.grund,bescheidId:b.id};
       b.positionen.push({rechnungId:r.id,erstattet:p.erst,grund:p.grund});
     }
-    S.bescheide.push(b); await save(); nextReview('uebersicht',`Bescheid mit ${b.positionen.length} Position${b.positionen.length>1?'en':''} übernommen`);
+    S.bescheide.push(b); const na=takeTasks({typ:'bescheid',id:b.id},`${typ==='beihilfe'?'Beihilfebescheid':S.settings.pkvName+'-Abrechnung'} vom ${dDE(datum)}${antrag?' (Nr. '+antrag+')':''}`); await save(); nextReview('uebersicht',`Bescheid mit ${b.positionen.length} Position${b.positionen.length>1?'en':''} übernommen`+(na?` · ${na} Aufgabe${na>1?'n':''}`:''));
   }else if(typ==='bonus'){
     const betrag=num($('#rv_bbetrag').value); if(betrag==null){alert('Bitte den Betrag angeben.');return;}
     S.boni.push({id:uid(),art:$('#rv_art').value.trim()||'Bonus',jahr:$('#rv_jahr').value.trim(),betrag,datum:$('#rv_bodatum').value,personId:$('#rv_boperson').value,notiz:'',dateiIds:await storePages(pages)});
-    await save(); nextReview('boni','Bonus gespeichert');
+    takeTasks({typ:'bonus',id:S.boni[S.boni.length-1].id},'Bonus-Schreiben'); await save(); nextReview('boni','Bonus gespeichert');
   }
 }
 
@@ -1136,6 +1189,9 @@ const A={
   export:()=>exportBackup(),
   import:()=>$('#inImport').click(),
   brief:el=>openBrief(el.dataset.arg),
+  openTask:el=>openTask(el.dataset.arg),
+  newTask:()=>openTask(null),
+  addTaskRow:()=>{const l=$('#rv_tlist',topSheet());if(l)l.insertAdjacentHTML('beforeend',taskRow('','',true));},
   addFb:async()=>{const t=$('#fb_text').value.trim();if(!t)return;S.feedback.push({text:t,datum:today()});await save();render();toast('Notiert');},
   delFb:async el=>{S.feedback.splice(Number(el.dataset.arg),1);await save();render();},
   clearLog:async()=>{S.log=[];await save();render();},
