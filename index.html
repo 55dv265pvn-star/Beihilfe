@@ -253,13 +253,16 @@ function matchPerson(str){
   if(!str) return '';
   const s=norm(str); if(!s) return '';
   for(const p of S.personen) if(p.kuerzel&&s===norm(p.kuerzel)) return p.id;
-  for(const p of S.personen){
-    const n=norm(p.name); if(!n) continue;
-    if(s===n) return p.id;
-    if(s.length>=3&&(s.includes(n)||n.includes(s))) return p.id;
-    const first=n.split(' ')[0];
-    if(first.length>=3&&s.split(' ').includes(first)) return p.id;
-  }
+  for(const p of S.personen) if(norm(p.name)===s) return p.id;
+  const sT=s.split(' ');
+  const all=(a,b)=>a.every(t=>b.includes(t));
+  // ganzer Name steckt im Text (z. B. "Mustermann, Anna")
+  const full=S.personen.filter(p=>{const nT=norm(p.name).split(' ').filter(Boolean);return nT.length&&all(nT,sT)})
+    .sort((x,y)=>norm(y.name).length-norm(x.name).length);
+  if(full.length) return full[0].id;
+  // Text ist Teil des Namens (z. B. "Jamie" für "Jamie Lynn") – nur wenn eindeutig
+  const part=S.personen.filter(p=>{const nT=norm(p.name).split(' ');return s.length>=3&&all(sT,nT)});
+  if(part.length===1) return part[0].id;
   return '';
 }
 
@@ -329,10 +332,20 @@ const KEY='beihilfe_tracker_api_key';
 const getKey=()=>{try{return localStorage.getItem(KEY)||''}catch(e){return ''}};
 const setKey=k=>{try{k?localStorage.setItem(KEY,k):localStorage.removeItem(KEY)}catch(e){}};
 
+const NUM={type:['number','null']};
+const SCHEMA={type:'object',required:['dokumente'],properties:{dokumente:{type:'array',items:{type:'object',required:['typ','dateien'],properties:{
+  typ:{type:'string',enum:['rechnung','beihilfe','pkv','bonus','sonstiges']},
+  dateien:{type:'array',items:{type:'integer'}},
+  rechnung:{type:'object',properties:{patient:{type:'string'},arzt:{type:'string'},datum:{type:'string',description:'JJJJ-MM-TT'},betrag:NUM,nummer:{type:'string'},beschreibung:{type:'string'}}},
+  bescheid:{type:'object',properties:{datum:{type:'string'},antragsnummer:{type:'string'},gesamt_erstattet:NUM,positionen:{type:'array',items:{type:'object',properties:{
+    patient:{type:'string'},rechnungsdatum:{type:'string'},rechnungsbetrag:NUM,leistungserbringer:{type:'string'},leistungsart:{type:'string'},beihilfefaehig:NUM,satz:NUM,erstattet:NUM,grund:{type:'string'}}}}}},
+  bonus:{type:'object',properties:{art:{type:'string'},jahr:{type:'string'},datum:{type:'string'},betrag:NUM,patient:{type:'string'}}},
+  hinweis:{type:'string'}}}}}};
+
 function buildPrompt(){
   const fam=S.personen.map(p=>`- ${p.name}${p.kuerzel?` (Kürzel auf Beihilfebescheiden: ${p.kuerzel})`:''}`).join('\n');
-  return `Du analysierst ein Dokument einer deutschen Beamtenfamilie (Beihilfe: ${S.settings.beihilfeName}; private Restkostenversicherung: ${S.settings.pkvName}).
-Alle mitgeschickten Bilder/PDF-Seiten gehören zu EINEM Dokument (aufeinanderfolgende Seiten).
+  return `Du analysierst Unterlagen einer deutschen Beamtenfamilie (Beihilfe: ${S.settings.beihilfeName}; private Restkostenversicherung: ${S.settings.pkvName}).
+Die mitgeschickten Dateien sind als "Datei 1", "Datei 2" … nummeriert. Sie können zu EINEM oder zu MEHREREN verschiedenen Dokumenten gehören (z. B. drei einzelne Rechnungen oder eine Rechnung plus ein mehrseitiger Bescheid). Gruppiere zusammengehörige Seiten zu je einem Dokument.
 
 Familienmitglieder:
 ${fam}
@@ -340,15 +353,10 @@ Hinweis: Der Beihilfeberechtigte selbst (Kürzel B) steht auf Beihilfebescheiden
 
 Bestimme "typ": "rechnung" (Arzt-/Zahnarzt-/Apotheken-/Therapierechnung), "beihilfe" (Beihilfebescheid), "pkv" (Leistungsabrechnung/Erstattungsbescheid der Krankenversicherung), "bonus" (Beitragsrückerstattung, Gesundheits- oder Nichtraucherbonus) oder "sonstiges".
 
-Gib ausschließlich dieses JSON zurück (nicht zutreffende Teile = null, keine Codeblöcke, kein weiterer Text):
-{
- "typ": "...",
- "rechnung": {"patient":"...", "arzt":"Praxis/Leistungserbringer", "datum":"JJJJ-MM-TT", "betrag":0.0, "nummer":"Rechnungsnummer", "beschreibung":"kurz, z. B. Zahnbehandlung, Vorsorge, Laborleistung"},
- "bescheid": {"datum":"JJJJ-MM-TT", "antragsnummer":"...", "gesamt_erstattet":0.0,
-   "positionen":[{"patient":"...", "rechnungsdatum":"JJJJ-MM-TT", "rechnungsbetrag":0.0, "leistungserbringer":"...", "leistungsart":"...", "beihilfefaehig":0.0, "satz":0, "erstattet":0.0, "grund":"..."}]},
- "bonus": {"art":"...", "jahr":"...", "datum":"JJJJ-MM-TT", "betrag":0.0, "patient":"..."},
- "hinweis": "nur falls etwas unleserlich oder unsicher ist, sonst leerer String"
-}
+Rufe das Werkzeug "dokumente_erfassen" auf und lege für JEDES erkannte Dokument einen Eintrag in "dokumente" an:
+- "typ" und "dateien" (Nummern der zugehörigen Dateien),
+- je nach Typ den Teil "rechnung", "bescheid" oder "bonus" ausfüllen, die anderen weglassen,
+- "hinweis" nur, falls etwas unleserlich oder unsicher ist.
 
 Regeln:
 - "patient": Vorname aus der Familienliste, wenn erkennbar (auch über das Kürzel); sonst der Name wie im Dokument; unbekannt = "".
@@ -372,8 +380,10 @@ async function analyze(pages){
   const key=getKey();
   if(!key) throw new Error('Kein API-Key hinterlegt. Bitte unter „Einstellungen“ eintragen.');
   const content=[];
-  for(const p of pages){
+  for(let i=0;i<pages.length;i++){
+    const p=pages[i];
     const data=await blobToBase64(p.blob);
+    content.push({type:'text',text:`Datei ${i+1}${p.kind==='pdf'?' (PDF)':''}:`});
     content.push(p.kind==='pdf'
       ?{type:'document',source:{type:'base64',media_type:'application/pdf',data}}
       :{type:'image',source:{type:'base64',media_type:'image/jpeg',data}});
@@ -386,15 +396,23 @@ async function analyze(pages){
     try{
       res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
         headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-        body:JSON.stringify({model,max_tokens:3000,messages:[{role:'user',content}]})});
+        body:JSON.stringify({model,max_tokens:12000,tools:[{name:'dokumente_erfassen',description:'Speichert die aus den Dateien erkannten Dokumente strukturiert.',input_schema:SCHEMA}],tool_choice:{type:'tool',name:'dokumente_erfassen'},messages:[{role:'user',content}]})});
     }catch(e){throw new Error('Keine Verbindung zum KI-Dienst. Bitte Internetverbindung prüfen.')}
     if(res.ok){
       const data=await res.json();
-      const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
-      const m=text.match(/\{[\s\S]*\}/);
-      if(!m) throw new Error('Die Antwort der KI war nicht lesbar. Bitte erneut versuchen.');
+      if(data.stop_reason==='max_tokens') throw new Error('Zu viele Seiten auf einmal. Bitte in kleineren Portionen scannen (z. B. höchstens 5 Dokumente).');
       if(model!==S.settings.model){S.settings.model=model;save();}
-      return JSON.parse(m[0]);
+      let out=null;
+      const tu=(data.content||[]).find(b=>b.type==='tool_use');
+      if(tu) out=tu.input;
+      else{
+        const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
+        const m=text.match(/\{[\s\S]*\}/);
+        try{out=m?JSON.parse(m[0]):null}catch(e){out=null}
+      }
+      if(!out) throw new Error('Die Antwort der KI war nicht lesbar. Bitte erneut versuchen.');
+      if(!Array.isArray(out.dokumente)) out={dokumente:out.typ?[out]:[]};
+      return out.dokumente;
     }
     let msg='';try{msg=(await res.json()).error?.message||''}catch(e){}
     if(res.status===404||(res.status===400&&/model/i.test(msg))){lastMsg=msg;continue;}
@@ -722,7 +740,7 @@ async function saveBonus(){
 let PAGES=[];
 function openScan(){
   PAGES=[];
-  openModal(`<h3>Dokument scannen</h3><div class="sub">Rechnung, Beihilfebescheid, ${esc(S.settings.pkvName)}-Abrechnung oder Bonus-Schreiben. Bei mehreren Seiten jede Seite einzeln hinzufügen.</div>
+  openModal(`<h3>Dokument scannen</h3><div class="sub">Rechnung, Beihilfebescheid, ${esc(S.settings.pkvName)}-Abrechnung oder Bonus-Schreiben. Du kannst mehrere Seiten und auch mehrere verschiedene Dokumente auf einmal hinzufügen – die KI sortiert sie selbst.</div>
   <div class="pages" id="sc_pages"></div>
   <div id="sc_q"></div>
   <div class="bigbtns"><button class="btn" data-act="cam">📷 Foto aufnehmen</button><button class="btn" data-act="pick">🖼️ Aus Fotos / Dateien</button></div>
@@ -733,7 +751,7 @@ function renderPages(){
   const el=$('#sc_pages'); if(!el) return;
   el.innerHTML=PAGES.map((p,i)=>`<div class="page">${p.kind==='pdf'?'📄 PDF':`<img src="${p.url}" alt="">`}<span class="nr">S. ${i+1}</span><button class="x" data-act="rmPage" data-arg="${i}">×</button></div>`).join('');
   $('#sc_go').disabled=!PAGES.length;
-  $('#sc_q').innerHTML=PAGES.length?`<div class="banner blau" style="margin:0 0 10px">${PAGES.length} Seite${PAGES.length>1?'n':''} erfasst. Folgt noch eine Seite? Dann weitere hinzufügen – sonst „Auswerten“.</div>`:'';
+  $('#sc_q').innerHTML=PAGES.length?`<div class="banner blau" style="margin:0 0 10px">${PAGES.length} Seite${PAGES.length>1?'n':''} erfasst. Noch eine Seite oder ein weiteres Dokument? Dann hinzufügen – sonst „Auswerten“.</div>`:'';
 }
 async function addPages(files){
   const st=$('#sc_status');
@@ -752,11 +770,22 @@ async function addPages(files){
 }
 async function runAnalyze(){
   const btn=$('#sc_go'),st=$('#sc_status');
-  btn.disabled=true; st.innerHTML='<span class="spin"></span> KI liest das Dokument … (ca. 10–30 Sekunden)';
+  btn.disabled=true; st.innerHTML=`<span class="spin"></span> KI liest ${PAGES.length>1?PAGES.length+' Dateien':'das Dokument'} … (ca. ${PAGES.length>2?'30–90':'10–30'} Sekunden)`;
   const ov=stack[stack.length-1]; ov.dataset.lock='1';
   try{
-    const res=await analyze(PAGES);
-    const pages=PAGES.slice(); delete ov.dataset.lock; closeModal(); openReview(res,pages);
+    const docs=await analyze(PAGES);
+    const all=PAGES.slice();
+    const order={rechnung:0,bonus:1,beihilfe:2,pkv:3};
+    let items=docs.filter(d=>d&&d.typ!=='sonstiges').map(d=>{
+      let pg=(Array.isArray(d.dateien)?d.dateien:[]).map(n=>all[Number(n)-1]).filter(Boolean);
+      if(!pg.length&&docs.length===1) pg=all;
+      return {res:d,pages:pg};
+    }).sort((a,b)=>(order[a.res.typ]??9)-(order[b.res.typ]??9));
+    const ignored=docs.length-items.length;
+    if(!items.length) throw new Error('Es wurde keine Rechnung, kein Bescheid und kein Bonus erkannt.');
+    delete ov.dataset.lock; closeModal();
+    Q={items,i:0,ignored};
+    openReview(items[0].res,items[0].pages);
   }catch(e){
     delete ov.dataset.lock; btn.disabled=false;
     st.innerHTML=`<div class="banner rot" style="margin:0">${esc(e.message||String(e))}</div>`;
@@ -764,7 +793,7 @@ async function runAnalyze(){
 }
 
 /* ================= Prüfen & Übernehmen ================= */
-let RV=null;
+let RV=null, Q=null;
 function scoreMatch(pos,r,typ){
   let s=0;
   const rb=num(r.betrag),pb=num(pos.rechnungsbetrag);
@@ -830,15 +859,27 @@ function renderReview(){
       <label class="f">Person<select id="rv_boperson">${personOptions(matchPerson(x.patient),'Ganze Familie')}</select></label>
     </div>`;
   }
-  const sh=openModal(`<h3>Ergebnis prüfen</h3><div class="sub">Bitte kurz kontrollieren und ggf. korrigieren.</div>${hinweis}
+  const multi=Q&&Q.items.length>1;
+  const sh=openModal(`<h3>${multi?`Dokument ${Q.i+1} von ${Q.items.length}`:'Ergebnis prüfen'}</h3><div class="sub">Bitte kurz kontrollieren und ggf. korrigieren.${multi?` Danach folgt automatisch das nächste Dokument.`:''}</div>${hinweis}
+    ${RV.pages.length?`<div class="pages" style="margin-top:0">${RV.pages.map(p=>p.kind==='pdf'?'<div class="page">📄 PDF</div>':`<div class="page"><img src="${p.url}" alt=""></div>`).join('')}</div>`:''}
     <label class="f" style="margin-bottom:10px">Dokumenttyp<select data-chg="rvtyp">
       <option value="rechnung" ${typ==='rechnung'?'selected':''}>Arztrechnung</option>
       <option value="beihilfe" ${typ==='beihilfe'?'selected':''}>Beihilfebescheid</option>
       <option value="pkv" ${typ==='pkv'?'selected':''}>${esc(S.settings.pkvName)}-Abrechnung</option>
       <option value="bonus" ${typ==='bonus'?'selected':''}>Bonus / Beitragsrückerstattung</option></select></label>
     ${body}
-    <div class="acts"><button class="btn" data-act="close">Verwerfen</button><button class="btn pri" data-act="confirmReview">Übernehmen</button></div>`);
+    <div class="acts"><button class="btn" data-act="skipReview">${multi?'Überspringen':'Verwerfen'}</button><button class="btn pri" data-act="confirmReview">Übernehmen</button></div>`);
   sh.dataset.review='1';
+}
+function nextReview(tab,msg){
+  closeModal();
+  if(Q&&Q.i<Q.items.length-1){
+    Q.i++; if(tab) Q.lastTab=tab; render(); if(msg) toast(msg);
+    const it=Q.items[Q.i]; openReview(it.res,it.pages); return;
+  }
+  const multi=Q&&Q.items.length>1, ign=Q?Q.ignored:0;
+  TAB=multi?'uebersicht':(tab||(Q&&Q.lastTab)||TAB); Q=null; render();
+  if(multi) toast('Alle Dokumente bearbeitet'+(ign?` (${ign} nicht erkannt)`:'')); else if(msg) toast(msg);
 }
 async function storePages(pages){const ids=[];for(const p of pages){const id=uid();await Store.putFile(id,p.blob,p.name);ids.push(id);}return ids;}
 async function confirmReview(){
@@ -851,7 +892,7 @@ async function confirmReview(){
     if(dup&&!confirm('Eine Rechnung mit gleicher Person, gleichem Datum und Betrag gibt es schon. Trotzdem anlegen?')) return;
     const r={id:uid(),personId,datum,betrag,arzt:$('#rv_arzt').value.trim(),nummer:$('#rv_nummer').value.trim(),beschreibung:$('#rv_beschr').value.trim(),
       dateiIds:await storePages(pages),eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''};
-    S.rechnungen.push(r); await save(); closeModal(); TAB='rechnungen'; render(); toast('Rechnung gespeichert');
+    S.rechnungen.push(r); await save(); nextReview('rechnungen','Rechnung gespeichert');
   }else if(typ==='beihilfe'||typ==='pkv'){
     const datum=$('#rv_bdatum').value; if(!datum){alert('Bitte das Bescheiddatum angeben.');return;}
     const antrag=$('#rv_antrag').value.trim();
@@ -878,11 +919,11 @@ async function confirmReview(){
       r[k]=typ==='beihilfe'?{datum,erstattet:p.erst,beihilfefaehig:p.faehig,satz:p.satz,grund:p.grund,bescheidId:b.id}:{datum,erstattet:p.erst,grund:p.grund,bescheidId:b.id};
       b.positionen.push({rechnungId:r.id,erstattet:p.erst,grund:p.grund});
     }
-    S.bescheide.push(b); await save(); closeModal(); TAB='uebersicht'; render(); toast(`Bescheid mit ${b.positionen.length} Position${b.positionen.length>1?'en':''} übernommen`);
+    S.bescheide.push(b); await save(); nextReview('uebersicht',`Bescheid mit ${b.positionen.length} Position${b.positionen.length>1?'en':''} übernommen`);
   }else if(typ==='bonus'){
     const betrag=num($('#rv_bbetrag').value); if(betrag==null){alert('Bitte den Betrag angeben.');return;}
     S.boni.push({id:uid(),art:$('#rv_art').value.trim()||'Bonus',jahr:$('#rv_jahr').value.trim(),betrag,datum:$('#rv_bodatum').value,personId:$('#rv_boperson').value,notiz:'',dateiIds:await storePages(pages)});
-    await save(); closeModal(); TAB='boni'; render(); toast('Bonus gespeichert');
+    await save(); nextReview('boni','Bonus gespeichert');
   }
 }
 
@@ -936,6 +977,7 @@ const A={
   rmPage:el=>{const i=Number(el.dataset.arg);const p=PAGES[i];if(p&&p.url)URL.revokeObjectURL(p.url);PAGES.splice(i,1);renderPages();},
   analyze:()=>runAnalyze(),
   confirmReview:()=>confirmReview(),
+  skipReview:()=>nextReview(null,'Übersprungen'),
   openR:el=>openRechnung(el.dataset.arg),
   newR:()=>openRechnung(null),
   saveR:()=>saveRechnung(),
