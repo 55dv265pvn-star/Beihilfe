@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Beihilfe-Tracker</title>
+<style>
+:root{
+  --bg:#f4f3ef; --panel:#fff; --panel2:#f9f8f5; --ink:#1f2329; --soft:#626875; --line:#e3e1db;
+  --acc:#2d5f4c; --acc2:#e6efe9;
+  --blau:#2f5c8f; --blau-bg:#e6eef7;
+  --grau:#767c87; --grau-bg:#eceef1;
+  --gelb:#9a6a12; --gelb-bg:#fbf0d9;
+  --gruen:#2b6a43; --gruen-bg:#e3f1e8;
+  --rot:#a3352b; --rot-bg:#f8e5e2;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16181b; --panel:#212428; --panel2:#1b1e21; --ink:#ebeae6; --soft:#9da2ab; --line:#33373d;
+    --acc:#5fa585; --acc2:#1d2d26; --blau:#7fa9da; --blau-bg:#1c2633; --grau:#9aa0aa; --grau-bg:#2a2d32;
+    --gelb:#dcaa4f; --gelb-bg:#33291a; --gruen:#69b886; --gruen-bg:#192a20; --rot:#e07a6e; --rot-bg:#33201d; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+header.top{background:var(--panel);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 0;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:1.1rem;margin-bottom:8px}
+.brand span{font-weight:400;color:var(--soft);font-size:.85rem}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{border:0;background:none;padding:9px 9px 10px;flex:1 0 auto;color:var(--soft);font-weight:600;font-size:.88rem;border-bottom:2.5px solid transparent;white-space:nowrap;cursor:pointer}
+nav.tabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+main{max-width:920px;margin:0 auto;padding:16px 16px 110px}
+h2{font-size:1rem;margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+h2:first-child{margin-top:4px}
+.pill{font-size:.72rem;background:var(--grau-bg);color:var(--soft);padding:2px 8px;border-radius:99px;font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.muted{color:var(--soft)} .small{font-size:.82rem} .right{text-align:right}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:9px;font-size:.88rem;font-weight:600;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.dng{color:var(--rot)}
+.btn.sm{padding:5px 10px;font-size:.8rem}
+.btn:disabled{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:11px 13px}
+.stat .l{font-size:.74rem;color:var(--soft)} .stat .v{font-size:1.2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat.rot .v{color:var(--rot)} .stat.gruen .v{color:var(--gruen)} .stat.acc .v{color:var(--acc)} .stat.blau .v{color:var(--blau)}
+.list{display:flex;flex-direction:column;gap:7px}
+.item{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--grau);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;cursor:pointer}
+.item .main{flex:1;min-width:0}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{font-size:.8rem;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .amt{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.item .amt .rest{font-size:.78rem;color:var(--rot);font-weight:600}
+.st-neu{border-left-color:var(--blau)} .st-wartet{border-left-color:var(--grau)} .st-teilweise{border-left-color:var(--gelb)}
+.st-differenz{border-left-color:var(--rot)} .st-erledigt{border-left-color:var(--gruen)} .st-akzeptiert{border-left-color:var(--grau)}
+.badge{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:99px;margin-top:3px}
+.b-neu{background:var(--blau-bg);color:var(--blau)} .b-wartet{background:var(--grau-bg);color:var(--grau)} .b-teilweise{background:var(--gelb-bg);color:var(--gelb)}
+.b-differenz{background:var(--rot-bg);color:var(--rot)} .b-erledigt{background:var(--gruen-bg);color:var(--gruen)} .b-akzeptiert{background:var(--grau-bg);color:var(--grau)}
+.todo{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;cursor:pointer}
+.todo .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:.95rem;flex:none}
+.todo.rot .ic{background:var(--rot-bg)} .todo.gelb .ic{background:var(--gelb-bg)} .todo.blau .ic{background:var(--blau-bg)}
+.banner{border-radius:10px;padding:10px 12px;font-size:.86rem;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.banner.gelb{background:var(--gelb-bg);color:var(--gelb)} .banner.rot{background:var(--rot-bg);color:var(--rot)} .banner.blau{background:var(--blau-bg);color:var(--blau)}
+table.t{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
+table.t th{text-align:left;font-size:.72rem;color:var(--soft);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}
+table.t td{padding:7px 6px;border-bottom:1px solid var(--line)}
+table.t td.n,table.t th.n{text-align:right}
+.scroll{overflow-x:auto}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.filters input,.filters select{flex:1 1 130px}
+input,select,textarea{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 10px;font-size:16px;width:100%;min-width:0}
+textarea{resize:vertical}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:.76rem;color:var(--soft);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+@media(max-width:560px){.grid3{grid-template-columns:1fr 1fr}.m1{grid-template-columns:1fr}.m1 .span2{grid-column:span 1}}
+.row>input{flex:1}
+.span2{grid-column:span 2}
+.sec{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
+.sec h4{margin:0 0 9px;font-size:.88rem;display:flex;align-items:center;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;font-size:.88rem}
+.chk input{width:auto}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.thumb{width:58px;height:58px;border-radius:8px;border:1px solid var(--line);object-fit:cover;background:var(--grau-bg);display:grid;place-items:center;font-size:.7rem;color:var(--soft);cursor:pointer;position:relative;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb .x{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:20px;height:20px;font-size:.75rem;line-height:20px;padding:0;cursor:pointer}
+.fab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));background:var(--acc);color:#fff;border:0;border-radius:99px;padding:14px 20px;font-weight:700;font-size:.95rem;box-shadow:0 6px 18px rgba(0,0,0,.22);cursor:pointer;z-index:30}
+.ov{position:fixed;inset:0;background:rgba(15,17,20,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:700px){.ov{align-items:center;padding:20px}}
+.sheet{background:var(--panel);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet{border-radius:16px}}
+.sheet h3{margin:0 0 4px;font-size:1.08rem}
+.sheet .sub{color:var(--soft);font-size:.84rem;margin-bottom:12px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.cmp{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:4px 10px;font-size:.84rem;font-variant-numeric:tabular-nums}
+.cmp .h{font-size:.72rem;color:var(--soft);font-weight:600}
+.cmp .n{text-align:right}
+.neg{color:var(--rot);font-weight:600} .pos{color:var(--gruen);font-weight:600}
+.pages{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.page{width:78px;height:100px;border-radius:8px;border:1px solid var(--line);overflow:hidden;position:relative;background:var(--grau-bg);display:grid;place-items:center;font-size:.75rem}
+.page img{width:100%;height:100%;object-fit:cover}
+.page .nr{position:absolute;bottom:3px;left:3px;background:rgba(0,0,0,.6);color:#fff;font-size:.68rem;border-radius:5px;padding:1px 5px}
+.page .x{position:absolute;top:3px;right:3px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:22px;height:22px;padding:0;cursor:pointer}
+.bigbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bigbtns .btn{padding:14px 10px}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.pos-card{border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:10px;background:var(--panel2)}
+.pos-card .hd{display:flex;justify-content:space-between;font-weight:700;font-size:.86rem;margin-bottom:8px}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:.86rem;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.empty{color:var(--soft);font-size:.88rem;padding:14px 4px;text-align:center}
+.viewer img{width:100%;border-radius:8px;border:1px solid var(--line);margin-bottom:8px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Beihilfe-Tracker <span id="brandSub">Familie</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="uebersicht" class="on">Übersicht</button>
+    <button data-tab="rechnungen">Rechnungen</button>
+    <button data-tab="bescheide">Bescheide</button>
+    <button data-tab="boni">Boni</button>
+    <button data-tab="einstellungen" aria-label="Einstellungen">⚙︎</button>
+  </nav>
+</header>
+<main id="view"><div class="empty"><span class="spin"></span> Lade Daten …</div></main>
+<button class="fab" id="fab" data-act="scan">📷 Scannen</button>
+<input type="file" id="inCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="inPick" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="inAttach" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="inImport" accept="application/json,.json" hidden>
+<div id="toast"></div>
+
+<script>
+(()=>{"use strict";
+
+/* ================= Hilfsfunktionen ================= */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const round=n=>Math.round((n+Number.EPSILON)*100)/100;
+function num(v){
+  if(v===null||v===undefined||v==='') return null;
+  if(typeof v==='number') return isFinite(v)?v:null;
+  let s=String(v).trim().replace(/[€\s]/g,'');
+  if(!s) return null;
+  if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
+  const n=parseFloat(s); return isFinite(n)?n:null;
+}
+const eur=n=>n==null?'–':Number(n).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const numIn=n=>n==null?'':String(n).replace('.',',');
+function isoLocal(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+const today=()=>isoLocal(new Date());
+function dDE(s){if(!s)return '–';const p=String(s).split('-');return p.length===3?`${p[2]}.${p[1]}.${p[0]}`:s}
+function normDate(s){
+  if(!s) return '';
+  s=String(s).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
+  if(m){let y=m[3]; if(y.length===2) y='20'+y; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;}
+  return '';
+}
+function addMonths(iso,m){const [y,mo,d]=iso.split('-').map(Number);const dt=new Date(y,mo-1+m,d);return isoLocal(dt)}
+function daysBetween(a,b){const pa=a.split('-').map(Number),pb=b.split('-').map(Number);return Math.round((new Date(pb[0],pb[1]-1,pb[2])-new Date(pa[0],pa[1]-1,pa[2]))/86400000)}
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),2600)}
+function blobToDataURL(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)})}
+async function blobToBase64(b){return (await blobToDataURL(b)).split(',')[1]}
+async function dataURLToBlob(u){return await (await fetch(u)).blob()}
+
+/* ================= Speicher (IndexedDB, Fallback localStorage) ================= */
+let idb=null;
+function openDB(){return new Promise((res,rej)=>{
+  if(!window.indexedDB) return rej(new Error('kein IndexedDB'));
+  const r=indexedDB.open('beihilfe-tracker',1);
+  r.onupgradeneeded=()=>{const d=r.result; if(!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); if(!d.objectStoreNames.contains('files')) d.createObjectStore('files');};
+  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); r.onblocked=()=>rej(new Error('blockiert'));
+})}
+function tx(store,mode,fn){return new Promise((res,rej)=>{
+  const t=idb.transaction(store,mode); const req=fn(t.objectStore(store));
+  t.oncomplete=()=>res(req?req.result:undefined); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error);
+})}
+const Store={
+  async init(){try{idb=await openDB();await tx('kv','readonly',s=>s.get('probe'));}catch(e){idb=null;console.warn('IndexedDB nicht verfügbar',e)}},
+  async loadState(){
+    if(idb){const v=await tx('kv','readonly',s=>s.get('state')); if(v) return v;}
+    try{const ls=localStorage.getItem('bt_state_v2'); if(ls) return JSON.parse(ls);}catch(e){}
+    return null;
+  },
+  async saveState(){
+    const plain=JSON.parse(JSON.stringify(S));
+    if(idb) await tx('kv','readwrite',s=>s.put(plain,'state'));
+    else localStorage.setItem('bt_state_v2',JSON.stringify(plain));
+  },
+  async putFile(id,blob,name){
+    const type=blob.type||'application/octet-stream';
+    if(idb){const buf=await blob.arrayBuffer(); await tx('files','readwrite',s=>s.put({type,name:name||'',buf},id));}
+    else localStorage.setItem('bt_file_'+id,JSON.stringify({type,name,dataURL:await blobToDataURL(blob)}));
+  },
+  async getFile(id){
+    if(idb){const r=await tx('files','readonly',s=>s.get(id)); return r?{type:r.type,name:r.name,blob:new Blob([r.buf],{type:r.type})}:null;}
+    const raw=localStorage.getItem('bt_file_'+id); if(!raw) return null;
+    const r=JSON.parse(raw); return {type:r.type,name:r.name,blob:await dataURLToBlob(r.dataURL)};
+  },
+  async delFile(id){ if(idb) await tx('files','readwrite',s=>s.delete(id)); else localStorage.removeItem('bt_file_'+id); },
+  async fileIds(){
+    if(idb) return await tx('files','readonly',s=>s.getAllKeys());
+    return Object.keys(localStorage).filter(k=>k.startsWith('bt_file_')).map(k=>k.slice(8));
+  },
+  async clearFiles(){ for(const id of await this.fileIds()) await this.delFile(id); }
+};
+async function save(){try{await Store.saveState()}catch(e){console.error(e);alert('Speichern fehlgeschlagen: '+(e.message||e)+'\nBitte eine Sicherung exportieren.')}}
+
+/* ================= Datenmodell ================= */
+const DEFAULT_STATE=()=>({
+  version:2,
+  settings:{pkvName:'DBV (AXA)',beihilfeName:'Beihilfe NRW',model:'claude-sonnet-5-5',lastBackup:null,familie:''},
+  personen:[
+    {id:'p_b',name:'Ich',kuerzel:'B',satz:70},
+    {id:'p_e',name:'Ehepartner',kuerzel:'E',satz:70},
+    {id:'p_k1',name:'Kind 1',kuerzel:'K1',satz:80},
+    {id:'p_k2',name:'Kind 2',kuerzel:'K2',satz:80},
+    {id:'p_k3',name:'Kind 3',kuerzel:'K3',satz:80},
+    {id:'p_k4',name:'Kind 4',kuerzel:'K4',satz:80},
+    {id:'p_k5',name:'Kind 5',kuerzel:'K5',satz:80}
+  ],
+  rechnungen:[], bescheide:[], boni:[]
+});
+let S=DEFAULT_STATE();
+function normalizeState(s){
+  const d=DEFAULT_STATE();
+  s=s||{};
+  s.settings=Object.assign(d.settings,s.settings||{});
+  if(!Array.isArray(s.personen)||!s.personen.length) s.personen=d.personen;
+  s.rechnungen=Array.isArray(s.rechnungen)?s.rechnungen:[];
+  s.bescheide=Array.isArray(s.bescheide)?s.bescheide:[];
+  s.boni=Array.isArray(s.boni)?s.boni:[];
+  s.rechnungen.forEach(r=>{r.dateiIds=r.dateiIds||[];});
+  s.bescheide.forEach(b=>{b.dateiIds=b.dateiIds||[];b.positionen=b.positionen||[];});
+  s.boni.forEach(b=>{b.dateiIds=b.dateiIds||[];});
+  s.version=2; return s;
+}
+const P=id=>S.personen.find(p=>p.id===id);
+const pName=id=>P(id)?.name||'Unbekannt';
+function matchPerson(str){
+  if(!str) return '';
+  const s=norm(str); if(!s) return '';
+  for(const p of S.personen) if(p.kuerzel&&s===norm(p.kuerzel)) return p.id;
+  for(const p of S.personen){
+    const n=norm(p.name); if(!n) continue;
+    if(s===n) return p.id;
+    if(s.length>=3&&(s.includes(n)||n.includes(s))) return p.id;
+    const first=n.split(' ')[0];
+    if(first.length>=3&&s.split(' ').includes(first)) return p.id;
+  }
+  return '';
+}
+
+/* Status & Soll/Ist je Rechnung */
+const STATUS={
+  neu:{l:'Nicht eingereicht'}, wartet:{l:'Wartet auf Bescheid'}, teilweise:{l:'Ein Bescheid fehlt'},
+  differenz:{l:'Differenz offen'}, erledigt:{l:'Vollständig erstattet'}, akzeptiert:{l:'Abgeschlossen'}
+};
+function calc(r){
+  const p=P(r.personId);
+  const satzB=(r.beihilfe&&num(r.beihilfe.satz)!=null?num(r.beihilfe.satz):(p?p.satz:0))/100;
+  const betrag=num(r.betrag)||0;
+  const sollB=round(betrag*satzB), sollP=round(betrag-sollB);
+  const istB=r.beihilfe?num(r.beihilfe.erstattet):null;
+  const istP=r.pkv?num(r.pkv.erstattet):null;
+  const hasB=istB!=null, hasP=istP!=null;
+  const erstattet=round((istB||0)+(istP||0));
+  const rest=round(betrag-erstattet);
+  let status;
+  if(r.akzeptiert) status='akzeptiert';
+  else if(!hasB&&!hasP) status=(r.eingereichtB||r.eingereichtP)?'wartet':'neu';
+  else if(!hasB||!hasP) status='teilweise';
+  else status=rest>0.01?'differenz':'erledigt';
+  return {betrag,satzB,sollB,sollP,istB,istP,hasB,hasP,erstattet,rest,status,
+    abwB:hasB?round(istB-sollB):null, abwP:hasP?round(istP-sollP):null};
+}
+function widerspruch(r){
+  // Beihilfe gekürzt und Monatsfrist läuft noch
+  if(r.akzeptiert||!r.beihilfe||!r.beihilfe.datum) return null;
+  const c=calc(r); if(c.abwB==null||c.abwB>-0.5) return null;
+  const frist=addMonths(r.beihilfe.datum,1); const rest=daysBetween(today(),frist);
+  return rest>=0?{frist,tage:rest,kuerzung:-c.abwB}:null;
+}
+function wartetLange(r){
+  const c=calc(r); const out=[];
+  if(r.akzeptiert) return out;
+  if(r.eingereichtB&&!c.hasB&&daysBetween(r.eingereichtB,today())>42) out.push('Beihilfe');
+  if(r.eingereichtP&&!c.hasP&&daysBetween(r.eingereichtP,today())>42) out.push(S.settings.pkvName);
+  return out;
+}
+const yearOf=r=>(r.datum||'').slice(0,4);
+
+/* ================= Migration aus Version 1 ================= */
+async function migrateV1(){
+  let raw=null; try{raw=localStorage.getItem('beihilfe_tracker_state_v1')}catch(e){}
+  if(!raw) return false;
+  let old; try{old=JSON.parse(raw)}catch(e){return false}
+  if(!old||!Array.isArray(old.rechnungen)) return false;
+  const map={'ich':'p_b','ehefrau':'p_e','kind 1':'p_k1','kind 2':'p_k2','kind 3':'p_k3','kind 4':'p_k4','kind 5':'p_k5'};
+  const pid=name=>{const k=norm(name); if(map[k]) return map[k]; const m=matchPerson(name); if(m) return m;
+    const np={id:'p_'+uid(),name:String(name||'Unbekannt'),kuerzel:'',satz:80}; S.personen.push(np); map[k]=np.id; return np.id;};
+  for(const o of old.rechnungen){
+    const r={id:uid(),personId:pid(o.person),datum:normDate(o.datum),arzt:o.arzt||'',betrag:num(o.betrag),nummer:o.nummer||'',
+      beschreibung:o.beschreibung||'',dateiIds:[],eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''};
+    for(const a of (o.anhaenge||[])){ if(a&&a.dataURL){const id=uid(); await Store.putFile(id,await dataURLToBlob(a.dataURL),'Beleg'); r.dateiIds.push(id);} }
+    if(o.beihilfe&&o.beihilfe.betrag!==''&&o.beihilfe.betrag!=null) r.beihilfe={datum:normDate(o.beihilfe.datum),erstattet:num(o.beihilfe.betrag),satz:num(o.beihilfe.satz),beihilfefaehig:null,grund:o.beihilfe.grund||'',bescheidId:null};
+    if(o.kasse&&o.kasse.betrag!==''&&o.kasse.betrag!=null) r.pkv={datum:normDate(o.kasse.datum),erstattet:num(o.kasse.betrag),grund:o.kasse.grund||'',bescheidId:null};
+    S.rechnungen.push(r);
+  }
+  for(const b of (old.boni||[])) S.boni.push({id:uid(),art:b.art||'',jahr:b.jahr||'',datum:normDate(b.datum),betrag:num(b.betrag),notiz:b.notiz||'',personId:'',dateiIds:[]});
+  try{localStorage.setItem('beihilfe_tracker_state_v1_migriert',raw);localStorage.removeItem('beihilfe_tracker_state_v1')}catch(e){}
+  return true;
+}
+
+/* ================= API-Key & KI-Auswertung ================= */
+const KEY='beihilfe_tracker_api_key';
+const getKey=()=>{try{return localStorage.getItem(KEY)||''}catch(e){return ''}};
+const setKey=k=>{try{k?localStorage.setItem(KEY,k):localStorage.removeItem(KEY)}catch(e){}};
+
+function buildPrompt(){
+  const fam=S.personen.map(p=>`- ${p.name}${p.kuerzel?` (Kürzel auf Beihilfebescheiden: ${p.kuerzel})`:''}`).join('\n');
+  return `Du analysierst ein Dokument einer deutschen Beamtenfamilie (Beihilfe: ${S.settings.beihilfeName}; private Restkostenversicherung: ${S.settings.pkvName}).
+Alle mitgeschickten Bilder/PDF-Seiten gehören zu EINEM Dokument (aufeinanderfolgende Seiten).
+
+Familienmitglieder:
+${fam}
+Hinweis: Der Beihilfeberechtigte selbst (Kürzel B) steht auf Beihilfebescheiden oft ohne Kürzel. Rechnungen sind häufig an ihn adressiert, obwohl ein Kind behandelt wurde – maßgeblich ist der Patient bzw. die behandelte Person.
+
+Bestimme "typ": "rechnung" (Arzt-/Zahnarzt-/Apotheken-/Therapierechnung), "beihilfe" (Beihilfebescheid), "pkv" (Leistungsabrechnung/Erstattungsbescheid der Krankenversicherung), "bonus" (Beitragsrückerstattung, Gesundheits- oder Nichtraucherbonus) oder "sonstiges".
+
+Gib ausschließlich dieses JSON zurück (nicht zutreffende Teile = null, keine Codeblöcke, kein weiterer Text):
+{
+ "typ": "...",
+ "rechnung": {"patient":"...", "arzt":"Praxis/Leistungserbringer", "datum":"JJJJ-MM-TT", "betrag":0.0, "nummer":"Rechnungsnummer", "beschreibung":"kurz, z. B. Zahnbehandlung, Vorsorge, Laborleistung"},
+ "bescheid": {"datum":"JJJJ-MM-TT", "antragsnummer":"...", "gesamt_erstattet":0.0,
+   "positionen":[{"patient":"...", "rechnungsdatum":"JJJJ-MM-TT", "rechnungsbetrag":0.0, "leistungserbringer":"...", "leistungsart":"...", "beihilfefaehig":0.0, "satz":0, "erstattet":0.0, "grund":"..."}]},
+ "bonus": {"art":"...", "jahr":"...", "datum":"JJJJ-MM-TT", "betrag":0.0, "patient":"..."},
+ "hinweis": "nur falls etwas unleserlich oder unsicher ist, sonst leerer String"
+}
+
+Regeln:
+- "patient": Vorname aus der Familienliste, wenn erkennbar (auch über das Kürzel); sonst der Name wie im Dokument; unbekannt = "".
+- Beträge als Zahl mit Punkt als Dezimaltrennzeichen. Datumsangaben im Format JJJJ-MM-TT.
+- Rechnung: "betrag" ist der zu zahlende Gesamtbetrag (Endsumme), "datum" das Rechnungsdatum.
+- Beihilfebescheid: Jede Belegzeile der Berechnungstabelle ist eine Position. "erstattet" = anteilige Beihilfe dieser Zeile, "satz" = Bemessungssatz in Prozent, "beihilfefaehig" = beihilfefähige Aufwendung. Ordne Kürzungs- oder Ablehnungsgründe aus dem Bescheidtext über die Beleg-Nr. der richtigen Position zu und fasse sie in einem Satz zusammen (z. B. "Schwellenwert 2,3-fach überschritten ohne ausreichende Begründung", "Beleg bereits in Antrag 154 eingereicht").
+- PKV-Abrechnung: Jede abgerechnete Rechnung ist eine Position; "erstattet" = Erstattungsbetrag; "satz" und "beihilfefaehig" = null.
+- Nichts erfinden: Was nicht im Dokument steht, ist null bzw. "".`;
+}
+function apiError(status,msg){
+  const m=String(msg||'');
+  if(status===401) return 'API-Key ungültig oder abgelaufen. Bitte unter Einstellungen einen neuen Key eintragen.';
+  if(status===403) return 'Zugriff verweigert. Bitte die Berechtigungen des API-Keys prüfen.';
+  if(/credit|balance|billing/i.test(m)) return 'Guthaben aufgebraucht. Bitte unter console.anthropic.com → Billing aufladen.';
+  if(status===413||/too large|exceeds/i.test(m)) return 'Dokument zu groß. Bitte weniger Seiten auf einmal scannen.';
+  if(status===429) return 'Zu viele Anfragen. Bitte kurz warten und erneut versuchen.';
+  if(status>=500) return 'Der KI-Dienst ist gerade überlastet. Bitte gleich nochmal versuchen.';
+  return `Fehler ${status}: ${m.slice(0,160)}`;
+}
+async function analyze(pages){
+  const key=getKey();
+  if(!key) throw new Error('Kein API-Key hinterlegt. Bitte unter „Einstellungen“ eintragen.');
+  const content=[];
+  for(const p of pages){
+    const data=await blobToBase64(p.blob);
+    content.push(p.kind==='pdf'
+      ?{type:'document',source:{type:'base64',media_type:'application/pdf',data}}
+      :{type:'image',source:{type:'base64',media_type:'image/jpeg',data}});
+  }
+  content.push({type:'text',text:buildPrompt()});
+  const models=[S.settings.model,'claude-sonnet-5-5','claude-sonnet-5','claude-sonnet-4-5'].filter((m,i,a)=>m&&a.indexOf(m)===i);
+  let lastMsg='Kein passendes Modell gefunden.';
+  for(const model of models){
+    let res;
+    try{
+      res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+        headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body:JSON.stringify({model,max_tokens:3000,messages:[{role:'user',content}]})});
+    }catch(e){throw new Error('Keine Verbindung zum KI-Dienst. Bitte Internetverbindung prüfen.')}
+    if(res.ok){
+      const data=await res.json();
+      const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
+      const m=text.match(/\{[\s\S]*\}/);
+      if(!m) throw new Error('Die Antwort der KI war nicht lesbar. Bitte erneut versuchen.');
+      if(model!==S.settings.model){S.settings.model=model;save();}
+      return JSON.parse(m[0]);
+    }
+    let msg='';try{msg=(await res.json()).error?.message||''}catch(e){}
+    if(res.status===404||(res.status===400&&/model/i.test(msg))){lastMsg=msg;continue;}
+    throw new Error(apiError(res.status,msg));
+  }
+  throw new Error('Modell nicht verfügbar: '+lastMsg+' – bitte unter Einstellungen ein anderes Modell eintragen.');
+}
+
+/* Bild verkleinern (schneller, günstiger, unter API-Limit) */
+function loadImage(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob);const i=new Image();i.onload=()=>res(i);i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden.'))};i.src=u;})}
+async function compress(blob){
+  const img=await loadImage(blob);
+  const max=2000; let w=img.naturalWidth,h=img.naturalHeight; const sc=Math.min(1,max/Math.max(w,h));
+  w=Math.round(w*sc);h=Math.round(h*sc);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+  URL.revokeObjectURL(img.src);
+  return await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+}
+
+/* ================= Modals ================= */
+const stack=[];
+function openModal(html,onMount){
+  const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<div class="sheet" role="dialog">${html}</div>`;
+  ov.addEventListener('click',e=>{if(e.target===ov&&!ov.dataset.lock) closeModal();});
+  document.body.appendChild(ov);stack.push(ov);document.body.style.overflow='hidden';
+  if(onMount) onMount(ov.firstElementChild);
+  hydrateThumbs(ov);
+  return ov.firstElementChild;
+}
+function closeModal(){const ov=stack.pop();if(ov){$$('img[data-objurl]',ov).forEach(i=>URL.revokeObjectURL(i.src));ov.remove();} if(!stack.length) document.body.style.overflow='';}
+const topSheet=()=>stack.length?stack[stack.length-1].firstElementChild:null;
+
+/* Thumbnails laden */
+async function hydrateThumbs(root){
+  for(const el of $$('[data-file]:not([data-done])',root)){
+    el.dataset.done='1';
+    try{const f=await Store.getFile(el.dataset.file); if(!f){el.insertAdjacentText('afterbegin','fehlt');continue;}
+      if(f.type.startsWith('image/')){const u=URL.createObjectURL(f.blob);el.insertAdjacentHTML('afterbegin',`<img data-objurl src="${u}" alt="">`);}
+      else el.insertAdjacentText('afterbegin','PDF');
+    }catch(e){}
+  }
+}
+function thumbsHTML(ids,removable){
+  return (ids||[]).map(id=>`<div class="thumb" data-file="${esc(id)}" data-act="viewFile" data-id="${esc(id)}">${removable?`<button class="x" data-act="rmFile" data-id="${esc(id)}">×</button>`:''}</div>`).join('');
+}
+async function viewFiles(ids){
+  const parts=[];
+  for(const id of ids){const f=await Store.getFile(id); if(!f) continue; const u=URL.createObjectURL(f.blob);
+    parts.push(f.type.startsWith('image/')?`<img data-objurl src="${u}" alt="">`:`<p><a href="${u}" target="_blank" rel="noopener">📄 PDF öffnen</a></p>`);}
+  openModal(`<h3>Beleg</h3><div class="viewer">${parts.join('')||'<p class="muted">Datei nicht gefunden.</p>'}</div><div class="acts"><button class="btn" data-act="close">Schließen</button></div>`);
+}
+
+/* ================= Ansichten ================= */
+let TAB='uebersicht';
+const F={q:'',person:'',jahr:'',status:''};
+let OVY='alle';
+
+function render(){
+  $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===TAB));
+  $('#brandSub').textContent=S.settings.familie||'';
+  const v=$('#view');
+  v.innerHTML=({uebersicht:vUebersicht,rechnungen:vRechnungen,bescheide:vBescheide,boni:vBoni,einstellungen:vEinstellungen}[TAB])();
+  hydrateThumbs(v);
+}
+function years(){
+  const y=new Set();S.rechnungen.forEach(r=>{const j=yearOf(r);if(j)y.add(j)});
+  S.boni.forEach(b=>{const j=b.jahr||(b.datum||'').slice(0,4);if(j)y.add(String(j))});
+  return Array.from(y).sort().reverse();
+}
+function personOptions(sel,emptyLabel){
+  return (emptyLabel!=null?`<option value="">${esc(emptyLabel)}</option>`:'')+S.personen.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
+}
+
+function vUebersicht(){
+  const ys=years();
+  const rs=S.rechnungen.filter(r=>OVY==='alle'||yearOf(r)===OVY);
+  let sum=0,b=0,p=0,eigen=0,ausstehend=0;
+  rs.forEach(r=>{const c=calc(r);sum+=c.betrag;b+=c.istB||0;p+=c.istP||0;
+    if(c.status==='differenz'||c.status==='akzeptiert') eigen+=Math.max(0,c.rest); else if(c.status!=='erledigt') ausstehend+=Math.max(0,c.rest);});
+  const boni=S.boni.filter(x=>OVY==='alle'||String(x.jahr||(x.datum||'').slice(0,4))===OVY).reduce((s,x)=>s+(num(x.betrag)||0),0);
+
+  // Handlungsbedarf
+  const todo=[];
+  const neu=S.rechnungen.filter(r=>calc(r).status==='neu');
+  if(neu.length) todo.push({cls:'blau',ic:'📤',t:`${neu.length} Rechnung${neu.length>1?'en':''} noch nicht eingereicht`,s:`zusammen ${eur(neu.reduce((a,r)=>a+(num(r.betrag)||0),0))}`,act:'gotoStatus',arg:'neu'});
+  S.rechnungen.forEach(r=>{const w=widerspruch(r); if(w) todo.push({cls:'rot',ic:'⚖️',t:`Widerspruchsfrist: noch ${w.tage} Tag${w.tage===1?'':'e'}`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · Beihilfe ${eur(w.kuerzung)} unter Soll · Frist ${dDE(w.frist)}`,act:'openR',arg:r.id});});
+  S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='differenz') todo.push({cls:'rot',ic:'❗',t:`${eur(c.rest)} nicht erstattet`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ${dDE(r.datum)}`,act:'openR',arg:r.id});});
+  S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='teilweise'){const fehlt=c.hasB?S.settings.pkvName:'Beihilfe'; const eing=c.hasB?r.eingereichtP:r.eingereichtB;
+    if(!eing) todo.push({cls:'gelb',ic:'📨',t:`Noch bei ${fehlt} einreichen`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ${eur(c.betrag)}`,act:'openR',arg:r.id});}});
+  S.rechnungen.forEach(r=>{const l=wartetLange(r); if(l.length) todo.push({cls:'gelb',ic:'⏳',t:`Über 6 Wochen kein Bescheid (${l.join(', ')})`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ggf. nachfragen`,act:'openR',arg:r.id});});
+
+  // Banner
+  let banner='';
+  if(S.personen.some(p=>/^(Kind \d|Ehepartner|Ich)$/.test(p.name))) banner+=`<div class="banner blau">👪 Bitte einmalig die Namen deiner Familie eintragen – damit erkennt der Scan, wer behandelt wurde. <button class="btn sm" data-act="tab" data-arg="einstellungen">Namen eintragen</button></div>`;
+  if(!getKey()) banner+=`<div class="banner gelb">🔑 Kein API-Key hinterlegt – Scannen funktioniert erst danach. <button class="btn sm" data-act="tab" data-arg="einstellungen">Eintragen</button></div>`;
+  const hasData=S.rechnungen.length||S.boni.length;
+  const lb=S.settings.lastBackup; const alt=lb?daysBetween(lb,today()):null;
+  if(hasData&&(lb==null||alt>30)) banner+=`<div class="banner rot">💾 ${lb?`Letzte Sicherung vor ${alt} Tagen.`:'Noch keine Sicherung erstellt.'} Safari kann gespeicherte Daten löschen. <button class="btn sm" data-act="export">Jetzt sichern</button></div>`;
+
+  // Personen-Tabelle
+  const rows=S.personen.map(pp=>{const xs=rs.filter(r=>r.personId===pp.id); if(!xs.length) return '';
+    let a=0,e=0,o=0; xs.forEach(r=>{const c=calc(r);a+=c.betrag;e+=c.erstattet;if(c.status==='differenz'||c.status==='akzeptiert')o+=Math.max(0,c.rest)});
+    return `<tr><td>${esc(pp.name)}</td><td class="n">${xs.length}</td><td class="n">${eur(a)}</td><td class="n">${eur(e)}</td><td class="n ${o>0.01?'neg':''}">${eur(o)}</td></tr>`;}).join('');
+
+  return `${banner}
+  <div class="row"><h2 style="margin:4px 0">Übersicht</h2><span class="spacer"></span>
+    <select style="width:auto" data-chg="ovy"><option value="alle">Alle Jahre</option>${ys.map(y=>`<option ${y===OVY?'selected':''}>${y}</option>`).join('')}</select></div>
+  <div class="stats" style="margin-top:8px">
+    <div class="stat"><div class="l">Rechnungen (${rs.length})</div><div class="v">${eur(sum)}</div></div>
+    <div class="stat acc"><div class="l">Beihilfe erstattet</div><div class="v">${eur(b)}</div></div>
+    <div class="stat acc"><div class="l">${esc(S.settings.pkvName)} erstattet</div><div class="v">${eur(p)}</div></div>
+    <div class="stat blau"><div class="l">Noch ausstehend</div><div class="v">${eur(ausstehend)}</div></div>
+    <div class="stat rot"><div class="l">Eigenanteil / nicht erstattet</div><div class="v">${eur(eigen)}</div></div>
+    <div class="stat gruen"><div class="l">Boni & Rückerstattungen</div><div class="v">${eur(boni)}</div></div>
+  </div>
+  <h2>Handlungsbedarf <span class="pill">${todo.length}</span></h2>
+  <div class="list">${todo.length?todo.map(t=>`<div class="todo ${t.cls}" data-act="${t.act}" data-arg="${esc(t.arg)}"><div class="ic">${t.ic}</div><div class="main" style="flex:1;min-width:0"><div style="font-weight:600">${esc(t.t)}</div><div class="small muted">${esc(t.s)}</div></div><div class="muted">›</div></div>`).join(''):'<div class="empty">✓ Alles erledigt – nichts zu tun.</div>'}</div>
+  ${rows?`<h2>Nach Person</h2><div class="card scroll"><table class="t"><thead><tr><th>Person</th><th class="n">Anz.</th><th class="n">Rechnungen</th><th class="n">Erstattet</th><th class="n">Eigenanteil</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
+  ${!S.rechnungen.length?`<div class="card" style="margin-top:16px"><b>So startest du:</b><ol class="small" style="margin:8px 0 0;padding-left:18px"><li>Unten rechts auf „📷 Scannen“ tippen.</li><li>Rechnung oder Bescheid fotografieren – bei mehreren Seiten jede Seite nacheinander.</li><li>„Auswerten“ tippen, Ergebnis prüfen, übernehmen.</li><li>Beim Einreichen die Rechnungen als „eingereicht“ markieren (Tab Rechnungen).</li></ol></div>`:''}`;
+}
+
+function filteredRechnungen(){
+  const q=norm(F.q);
+  return S.rechnungen.filter(r=>{
+    if(F.person&&r.personId!==F.person) return false;
+    if(F.jahr&&yearOf(r)!==F.jahr) return false;
+    if(F.status&&calc(r).status!==F.status) return false;
+    if(q&&!norm([r.arzt,r.beschreibung,r.nummer,pName(r.personId),r.notiz].join(' ')).includes(q)) return false;
+    return true;
+  }).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+}
+function vRechnungen(){
+  const list=filteredRechnungen();
+  const items=list.map(r=>{const c=calc(r);
+    return `<div class="item st-${c.status}" data-act="openR" data-arg="${r.id}">
+      <div class="main"><div class="t">${esc(r.arzt||r.beschreibung||'Rechnung')}</div>
+      <div class="s">${esc(pName(r.personId))} · ${dDE(r.datum)}${r.beschreibung&&r.arzt?' · '+esc(r.beschreibung):''}</div>
+      <span class="badge b-${c.status}">${STATUS[c.status].l}</span></div>
+      <div class="amt"><div>${eur(c.betrag)}</div>${(c.status==='differenz')?`<div class="rest">−${eur(c.rest)}</div>`:''}</div></div>`;}).join('');
+  const neuSel=list.filter(r=>calc(r).status==='neu'||calc(r).status==='teilweise');
+  return `<div class="row"><h2 style="margin:4px 0">Rechnungen <span class="pill">${S.rechnungen.length}</span></h2><span class="spacer"></span><button class="btn sm" data-act="newR">+ Manuell</button></div>
+  <div class="filters" style="margin-top:8px">
+    <input type="search" placeholder="Suchen (Arzt, Person, Nr.)" value="${esc(F.q)}" data-chg="fq">
+    <select data-chg="fperson">${personOptions(F.person,'Alle Personen')}</select>
+    <select data-chg="fjahr"><option value="">Alle Jahre</option>${years().map(y=>`<option ${y===F.jahr?'selected':''}>${y}</option>`).join('')}</select>
+    <select data-chg="fstatus"><option value="">Alle Status</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===F.status?'selected':''}>${v.l}</option>`).join('')}</select>
+  </div>
+  ${neuSel.length?`<div class="banner blau">📤 ${neuSel.length} angezeigte Rechnung${neuSel.length>1?'en sind':' ist'} noch nicht vollständig eingereicht. <button class="btn sm" data-act="batchSubmit">Als eingereicht markieren</button></div>`:''}
+  <div class="list">${items||'<div class="empty">Keine Rechnungen gefunden.</div>'}</div>`;
+}
+
+function vBescheide(){
+  const bs=S.bescheide.slice().sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+  return `<h2>Bescheide <span class="pill">${bs.length}</span></h2>
+  <div class="list">${bs.map(b=>`<div class="item ${b.typ==='beihilfe'?'st-erledigt':'st-neu'}" data-act="openB" data-arg="${b.id}">
+    <div class="main"><div class="t">${b.typ==='beihilfe'?'Beihilfebescheid':esc(S.settings.pkvName)+'-Abrechnung'}${b.antragsnr?' · Nr. '+esc(b.antragsnr):''}</div>
+    <div class="s">${dDE(b.datum)} · ${b.positionen.length} Position${b.positionen.length===1?'':'en'}</div></div>
+    <div class="amt">${eur(b.gesamt!=null?b.gesamt:b.positionen.reduce((s,p)=>s+(num(p.erstattet)||0),0))}</div></div>`).join('')||'<div class="empty">Noch keine Bescheide gescannt.</div>'}</div>`;
+}
+
+function vBoni(){
+  const bs=S.boni.slice().sort((a,b)=>(b.datum||'').localeCompare(a.datum||''));
+  const byYear={};bs.forEach(b=>{const y=String(b.jahr||(b.datum||'').slice(0,4)||'ohne Jahr');byYear[y]=(byYear[y]||0)+(num(b.betrag)||0)});
+  return `<div class="row"><h2 style="margin:4px 0">Boni & Beitragsrückerstattungen</h2><span class="spacer"></span><button class="btn sm" data-act="newBonus">+ Bonus</button></div>
+  ${Object.keys(byYear).length?`<div class="stats" style="margin:10px 0">${Object.entries(byYear).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,v])=>`<div class="stat gruen"><div class="l">${esc(y)}</div><div class="v">${eur(v)}</div></div>`).join('')}</div>`:''}
+  <div class="list">${bs.map(b=>`<div class="item st-erledigt" data-act="openBonus" data-arg="${b.id}"><div class="main"><div class="t">${esc(b.art||'Bonus')}</div>
+    <div class="s">${b.jahr?'Jahr '+esc(b.jahr)+' · ':''}${b.datum?'gutgeschrieben '+dDE(b.datum):''}${b.personId?' · '+esc(pName(b.personId)):''}</div></div>
+    <div class="amt pos">${eur(num(b.betrag))}</div></div>`).join('')||'<div class="empty">Noch keine Boni erfasst. Schreiben zur Beitragsrückerstattung kannst du auch einscannen.</div>'}</div>`;
+}
+
+function vEinstellungen(){
+  const k=getKey();
+  return `<h2>KI-Scan</h2>
+  <div class="card">
+    <label class="f">Anthropic API-Key ${k?'<span class="pos">✓ hinterlegt</span>':''}<input type="password" id="set_key" placeholder="sk-ant-…" value="${esc(k)}" autocomplete="off"></label>
+    <div class="row" style="margin-top:8px"><button class="btn pri sm" data-act="saveKey">Speichern</button><button class="btn sm" data-act="testKey">Verbindung testen</button><span class="spacer"></span><a class="small" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Key erstellen ↗</a></div>
+    <label class="f" style="margin-top:10px">Modell<input id="set_model" value="${esc(S.settings.model)}"></label>
+    <div class="small muted" style="margin-top:4px">Nur ändern, wenn eine Fehlermeldung zum Modell kommt.</div>
+  </div>
+  <h2>Familie & Beihilfesätze</h2>
+  <div class="card">
+    <div class="small muted" style="margin-bottom:8px">Das Kürzel entspricht der Spalte „Empfänger“ im Beihilfebescheid (B, E, K1 …).</div>
+    <div id="pers">${S.personen.map(p=>`<div class="grid3" style="grid-template-columns:2fr 1fr 1fr auto;margin-bottom:6px;align-items:end" data-pid="${p.id}">
+      <label class="f">Name<input data-k="name" value="${esc(p.name)}"></label>
+      <label class="f">Kürzel<input data-k="kuerzel" value="${esc(p.kuerzel||'')}"></label>
+      <label class="f">Satz %<input data-k="satz" inputmode="numeric" value="${esc(p.satz)}"></label>
+      <button class="btn sm dng" data-act="delPerson" data-arg="${p.id}" title="Entfernen">✕</button></div>`).join('')}</div>
+    <div class="row" style="margin-top:6px"><button class="btn sm" data-act="addPerson">+ Person</button><span class="spacer"></span><button class="btn pri sm" data-act="savePersons">Speichern</button></div>
+  </div>
+  <h2>Versicherung</h2>
+  <div class="card grid2">
+    <label class="f">Krankenversicherung<input id="set_pkv" value="${esc(S.settings.pkvName)}"></label>
+    <label class="f">Beihilfestelle<input id="set_bh" value="${esc(S.settings.beihilfeName)}"></label>
+    <label class="f span2">Name in der Kopfzeile<input id="set_fam" value="${esc(S.settings.familie)}"></label>
+    <div class="span2 right"><button class="btn pri sm" data-act="saveSettings">Speichern</button></div>
+  </div>
+  <h2>Datensicherung</h2>
+  <div class="card">
+    <div class="small">Alle Daten liegen nur in diesem Browser auf diesem Gerät. Sichere regelmäßig in iCloud Drive – damit kannst du auch auf ein anderes Gerät umziehen.</div>
+    <div class="small muted" style="margin-top:4px">Letzte Sicherung: ${S.settings.lastBackup?dDE(S.settings.lastBackup):'noch nie'} · Speicher: ${idb?'IndexedDB':'localStorage (eingeschränkt)'}</div>
+    <div class="row" style="margin-top:10px"><button class="btn pri sm" data-act="export">💾 Sicherung exportieren</button><button class="btn sm" data-act="import">Sicherung importieren</button></div>
+  </div>
+  <h2>Gefahrenzone</h2>
+  <div class="card"><button class="btn sm dng" data-act="wipe">Alle Daten löschen</button></div>
+  <div class="small muted" style="margin:14px 0;text-align:center">Beihilfe-Tracker v2.0</div>`;
+}
+
+/* ================= Rechnung: Detail / Bearbeiten ================= */
+let RCTX=null;
+function openRechnung(id,preset){
+  const isNew=!id; const r=id?S.rechnungen.find(x=>x.id===id):Object.assign({id:uid(),personId:'',datum:'',arzt:'',betrag:null,nummer:'',beschreibung:'',dateiIds:[],eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''},preset||{});
+  if(!r) return;
+  RCTX={r,isNew,newFiles:[],rmIds:[]};
+  const c=calc(r); const bh=r.beihilfe||{}; const pk=r.pkv||{};
+  const w=widerspruch(r);
+  const fmtAbw=v=>v==null?'–':`<span class="${v<-0.009?'neg':(v>0.009?'pos':'')}">${v>0?'+':''}${eur(v)}</span>`;
+  openModal(`<h3>${isNew?'Neue Rechnung':esc(r.arzt||r.beschreibung||'Rechnung')}</h3>
+  ${!isNew?`<div class="sub"><span class="badge b-${c.status}">${STATUS[c.status].l}</span></div>`:''}
+  ${w?`<div class="banner rot">⚖️ Beihilfe ${eur(w.kuerzung)} unter Soll. Widerspruch möglich bis ${dDE(w.frist)} (noch ${w.tage} Tage).</div>`:''}
+  <div class="grid2">
+    <label class="f">Person<select id="rd_person">${personOptions(r.personId,'– bitte wählen –')}</select></label>
+    <label class="f">Rechnungsdatum<input type="date" id="rd_datum" value="${esc(r.datum)}"></label>
+    <label class="f">Betrag (€)<input inputmode="decimal" id="rd_betrag" value="${esc(numIn(num(r.betrag)))}"></label>
+    <label class="f">Rechnungsnr.<input id="rd_nummer" value="${esc(r.nummer)}"></label>
+    <label class="f span2">Arzt / Leistungserbringer<input id="rd_arzt" value="${esc(r.arzt)}"></label>
+    <label class="f span2">Leistung<input id="rd_beschr" value="${esc(r.beschreibung)}"></label>
+  </div>
+  <div class="sec"><h4>📤 Eingereicht</h4><div class="grid2 m1">
+    <label class="f">bei Beihilfe am<div class="row" style="flex-wrap:nowrap"><input type="date" id="rd_eB" value="${esc(r.eingereichtB||'')}"><button class="btn sm" data-act="setToday" data-arg="rd_eB">Heute</button></div></label>
+    <label class="f">bei ${esc(S.settings.pkvName)} am<div class="row" style="flex-wrap:nowrap"><input type="date" id="rd_eP" value="${esc(r.eingereichtP||'')}"><button class="btn sm" data-act="setToday" data-arg="rd_eP">Heute</button></div></label>
+  </div></div>
+  <div class="sec"><h4>🏛️ Beihilfe ${bh.bescheidId?'<span class="pill">aus Bescheid</span>':''}</h4><div class="grid2">
+    <label class="f">Bescheiddatum<input type="date" id="rd_bDatum" value="${esc(bh.datum||'')}"></label>
+    <label class="f">Satz % <span class="muted" style="font-weight:400">(Standard ${P(r.personId)?.satz??'–'})</span><input inputmode="numeric" id="rd_bSatz" value="${esc(numIn(num(bh.satz)))}"></label>
+    <label class="f">Beihilfefähig (€)<input inputmode="decimal" id="rd_bFaehig" value="${esc(numIn(num(bh.beihilfefaehig)))}"></label>
+    <label class="f">Erstattet (€)<input inputmode="decimal" id="rd_bErst" value="${esc(numIn(num(bh.erstattet)))}"></label>
+    <label class="f span2">Kürzungsgrund<input id="rd_bGrund" value="${esc(bh.grund||'')}"></label>
+  </div></div>
+  <div class="sec"><h4>🛡️ ${esc(S.settings.pkvName)} ${pk.bescheidId?'<span class="pill">aus Abrechnung</span>':''}</h4><div class="grid2">
+    <label class="f">Abrechnungsdatum<input type="date" id="rd_pDatum" value="${esc(pk.datum||'')}"></label>
+    <label class="f">Erstattet (€)<input inputmode="decimal" id="rd_pErst" value="${esc(numIn(num(pk.erstattet)))}"></label>
+    <label class="f span2">Kürzungsgrund<input id="rd_pGrund" value="${esc(pk.grund||'')}"></label>
+  </div></div>
+  ${!isNew&&c.betrag?`<div class="sec"><h4>📊 Soll / Ist</h4><div class="cmp">
+    <div class="h"></div><div class="h n">Soll</div><div class="h n">Ist</div><div class="h n">Abw.</div>
+    <div>Beihilfe (${Math.round(c.satzB*100)} %)</div><div class="n">${eur(c.sollB)}</div><div class="n">${eur(c.istB)}</div><div class="n">${fmtAbw(c.abwB)}</div>
+    <div>${esc(S.settings.pkvName)}</div><div class="n">${eur(c.sollP)}</div><div class="n">${eur(c.istP)}</div><div class="n">${fmtAbw(c.abwP)}</div>
+    <div><b>Rest</b></div><div></div><div></div><div class="n"><b class="${c.rest>0.01?'neg':''}">${eur(Math.max(0,c.rest))}</b></div>
+  </div></div>`:''}
+  <div class="sec"><h4>📎 Belege</h4><div class="thumbs" id="rd_thumbs">${thumbsHTML(r.dateiIds,true)}</div>
+    <button class="btn sm" style="margin-top:8px" data-act="attach">+ Datei / Foto</button></div>
+  <label class="f" style="margin-top:12px">Notiz<textarea id="rd_notiz" rows="2">${esc(r.notiz||'')}</textarea></label>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="rd_akz" ${r.akzeptiert?'checked':''}> Abgeschlossen – Restbetrag ist Eigenanteil (kein Widerspruch)</label>
+  <div class="acts">${!isNew?'<button class="btn dng" data-act="delR">Löschen</button><span class="spacer"></span>':''}<button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="saveR">Speichern</button></div>`);
+}
+async function saveRechnung(){
+  const {r,isNew,newFiles,rmIds}=RCTX;
+  const betrag=num($('#rd_betrag').value); const personId=$('#rd_person').value;
+  if(!personId){alert('Bitte die behandelte Person auswählen.');return;}
+  if(betrag==null){alert('Bitte den Rechnungsbetrag angeben.');return;}
+  r.personId=personId;r.datum=$('#rd_datum').value;r.betrag=betrag;r.nummer=$('#rd_nummer').value.trim();
+  r.arzt=$('#rd_arzt').value.trim();r.beschreibung=$('#rd_beschr').value.trim();
+  r.eingereichtB=$('#rd_eB').value||null;r.eingereichtP=$('#rd_eP').value||null;
+  const bErst=num($('#rd_bErst').value);
+  r.beihilfe=(bErst!=null||$('#rd_bDatum').value)?{datum:$('#rd_bDatum').value,satz:num($('#rd_bSatz').value),beihilfefaehig:num($('#rd_bFaehig').value),erstattet:bErst,grund:$('#rd_bGrund').value.trim(),bescheidId:r.beihilfe?.bescheidId||null}:null;
+  const pErst=num($('#rd_pErst').value);
+  r.pkv=(pErst!=null||$('#rd_pDatum').value)?{datum:$('#rd_pDatum').value,erstattet:pErst,grund:$('#rd_pGrund').value.trim(),bescheidId:r.pkv?.bescheidId||null}:null;
+  r.notiz=$('#rd_notiz').value.trim();r.akzeptiert=$('#rd_akz').checked;
+  for(const f of newFiles){const id=uid();await Store.putFile(id,f.blob,f.name);r.dateiIds.push(id);}
+  for(const id of rmIds){await Store.delFile(id);r.dateiIds=r.dateiIds.filter(x=>x!==id);}
+  if(isNew) S.rechnungen.push(r);
+  await save();closeModal();render();toast('Gespeichert');
+}
+
+/* ================= Bescheid-Detail ================= */
+function openBescheid(id){
+  const b=S.bescheide.find(x=>x.id===id); if(!b) return;
+  const rows=b.positionen.map(p=>{const r=S.rechnungen.find(x=>x.id===p.rechnungId);
+    return `<tr ${r?`data-act="openR" data-arg="${r.id}" style="cursor:pointer"`:''}><td>${r?esc(pName(r.personId)):'<i>gelöscht</i>'}<div class="small muted">${r?esc(r.arzt||r.beschreibung||'')+' · '+dDE(r.datum):''}</div>${p.grund?`<div class="small neg">${esc(p.grund)}</div>`:''}</td><td class="n">${r?eur(num(r.betrag)):'–'}</td><td class="n">${eur(num(p.erstattet))}</td></tr>`;}).join('');
+  openModal(`<h3>${b.typ==='beihilfe'?'Beihilfebescheid':esc(S.settings.pkvName)+'-Abrechnung'}</h3>
+  <div class="sub">${dDE(b.datum)}${b.antragsnr?' · Antrag '+esc(b.antragsnr):''}${b.typ==='beihilfe'?' · Widerspruchsfrist bis '+dDE(addMonths(b.datum,1)):''}</div>
+  <div class="scroll"><table class="t"><thead><tr><th>Position</th><th class="n">Rechnung</th><th class="n">Erstattet</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="sec"><h4>📎 Bescheid</h4><div class="thumbs">${thumbsHTML(b.dateiIds,false)}</div></div>
+  <div class="acts"><button class="btn dng" data-act="delB" data-arg="${b.id}">Bescheid löschen</button><span class="spacer"></span><button class="btn" data-act="close">Schließen</button></div>`);
+}
+async function deleteBescheid(id){
+  const b=S.bescheide.find(x=>x.id===id); if(!b) return;
+  if(!confirm('Bescheid löschen? Die eingetragenen Erstattungen werden bei den Rechnungen wieder entfernt.')) return;
+  const k=b.typ==='beihilfe'?'beihilfe':'pkv';
+  S.rechnungen.forEach(r=>{if(r[k]&&r[k].bescheidId===b.id) r[k]=null;});
+  for(const fid of b.dateiIds) await Store.delFile(fid);
+  S.bescheide=S.bescheide.filter(x=>x.id!==id);
+  await save();closeModal();render();toast('Bescheid gelöscht');
+}
+
+/* ================= Bonus ================= */
+let BCTX=null;
+function openBonus(id,preset){
+  const isNew=!id; const b=id?S.boni.find(x=>x.id===id):Object.assign({id:uid(),art:'',jahr:String(new Date().getFullYear()),datum:'',betrag:null,notiz:'',personId:'',dateiIds:[]},preset||{});
+  BCTX={b,isNew,newFiles:preset&&preset._files?preset._files:[],rmIds:[]};
+  openModal(`<h3>${isNew?'Neuer Bonus':'Bonus bearbeiten'}</h3><div class="sub">Beitragsrückerstattung, Gesundheits- oder Nichtraucherbonus</div>
+  <div class="grid2">
+    <label class="f span2">Art<input id="bo_art" value="${esc(b.art)}" placeholder="z. B. Beitragsrückerstattung"></label>
+    <label class="f">Für Jahr<input id="bo_jahr" inputmode="numeric" value="${esc(b.jahr)}"></label>
+    <label class="f">Betrag (€)<input id="bo_betrag" inputmode="decimal" value="${esc(numIn(num(b.betrag)))}"></label>
+    <label class="f">Gutschrift am<input type="date" id="bo_datum" value="${esc(b.datum)}"></label>
+    <label class="f">Person (optional)<select id="bo_person">${personOptions(b.personId,'Ganze Familie')}</select></label>
+    <label class="f span2">Notiz<input id="bo_notiz" value="${esc(b.notiz)}"></label>
+  </div>
+  ${b.dateiIds.length?`<div class="sec"><h4>📎 Beleg</h4><div class="thumbs">${thumbsHTML(b.dateiIds,false)}</div></div>`:''}
+  <div class="acts">${!isNew?'<button class="btn dng" data-act="delBonus">Löschen</button><span class="spacer"></span>':''}<button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="saveBonus">Speichern</button></div>`);
+}
+async function saveBonus(){
+  const {b,isNew,newFiles}=BCTX; const betrag=num($('#bo_betrag').value);
+  if(!$('#bo_art').value.trim()||betrag==null){alert('Bitte Art und Betrag angeben.');return;}
+  Object.assign(b,{art:$('#bo_art').value.trim(),jahr:$('#bo_jahr').value.trim(),betrag,datum:$('#bo_datum').value,personId:$('#bo_person').value,notiz:$('#bo_notiz').value.trim()});
+  for(const f of newFiles){const id=uid();await Store.putFile(id,f.blob,f.name);b.dateiIds.push(id);}
+  if(isNew) S.boni.push(b);
+  await save();closeModal();render();toast('Gespeichert');
+}
+
+/* ================= Scannen ================= */
+let PAGES=[];
+function openScan(){
+  PAGES=[];
+  openModal(`<h3>Dokument scannen</h3><div class="sub">Rechnung, Beihilfebescheid, ${esc(S.settings.pkvName)}-Abrechnung oder Bonus-Schreiben. Bei mehreren Seiten jede Seite einzeln hinzufügen.</div>
+  <div class="pages" id="sc_pages"></div>
+  <div id="sc_q"></div>
+  <div class="bigbtns"><button class="btn" data-act="cam">📷 Foto aufnehmen</button><button class="btn" data-act="pick">🖼️ Aus Fotos / Dateien</button></div>
+  <div id="sc_status" class="small" style="margin-top:10px"></div>
+  <div class="acts"><button class="btn" data-act="close">Abbrechen</button><button class="btn pri" id="sc_go" data-act="analyze" disabled>Auswerten</button></div>`);
+}
+function renderPages(){
+  const el=$('#sc_pages'); if(!el) return;
+  el.innerHTML=PAGES.map((p,i)=>`<div class="page">${p.kind==='pdf'?'📄 PDF':`<img src="${p.url}" alt="">`}<span class="nr">S. ${i+1}</span><button class="x" data-act="rmPage" data-arg="${i}">×</button></div>`).join('');
+  $('#sc_go').disabled=!PAGES.length;
+  $('#sc_q').innerHTML=PAGES.length?`<div class="banner blau" style="margin:0 0 10px">${PAGES.length} Seite${PAGES.length>1?'n':''} erfasst. Folgt noch eine Seite? Dann weitere hinzufügen – sonst „Auswerten“.</div>`:'';
+}
+async function addPages(files){
+  const st=$('#sc_status');
+  for(const f of files){
+    try{
+      if(f.type==='application/pdf'){
+        if(f.size>25*1024*1024){alert('PDF ist zu groß (max. 25 MB).');continue;}
+        PAGES.push({kind:'pdf',blob:f,url:'',name:f.name});
+      }else{
+        if(st) st.innerHTML='<span class="spin"></span> Bild wird vorbereitet …';
+        const blob=await compress(f); PAGES.push({kind:'image',blob,url:URL.createObjectURL(blob),name:f.name||'Foto'});
+      }
+    }catch(e){alert(e.message||'Datei konnte nicht gelesen werden.');}
+  }
+  if(st) st.innerHTML=''; renderPages();
+}
+async function runAnalyze(){
+  const btn=$('#sc_go'),st=$('#sc_status');
+  btn.disabled=true; st.innerHTML='<span class="spin"></span> KI liest das Dokument … (ca. 10–30 Sekunden)';
+  const ov=stack[stack.length-1]; ov.dataset.lock='1';
+  try{
+    const res=await analyze(PAGES);
+    const pages=PAGES.slice(); delete ov.dataset.lock; closeModal(); openReview(res,pages);
+  }catch(e){
+    delete ov.dataset.lock; btn.disabled=false;
+    st.innerHTML=`<div class="banner rot" style="margin:0">${esc(e.message||String(e))}</div>`;
+  }
+}
+
+/* ================= Prüfen & Übernehmen ================= */
+let RV=null;
+function scoreMatch(pos,r,typ){
+  let s=0;
+  const rb=num(r.betrag),pb=num(pos.rechnungsbetrag);
+  if(rb!=null&&pb!=null&&Math.abs(rb-pb)<0.015) s+=50;
+  if(pos.rechnungsdatum&&r.datum===normDate(pos.rechnungsdatum)) s+=30;
+  if(pos._pid&&pos._pid===r.personId) s+=20;
+  const le=norm(pos.leistungserbringer); if(le&&r.arzt&&(norm(r.arzt).includes(le.split(' ')[0])||le.includes(norm(r.arzt).split(' ')[0]))) s+=10;
+  const k=typ==='beihilfe'?'beihilfe':'pkv'; if(!r[k]) s+=5;
+  return s;
+}
+function openReview(res,pages){
+  const typ=['rechnung','beihilfe','pkv','bonus'].includes(res.typ)?res.typ:'rechnung';
+  RV={res,pages,typ};
+  renderReview();
+}
+function renderReview(){
+  const {res,typ}=RV;
+  if(topSheet()&&topSheet().dataset.review) closeModal();
+  const hinweis=res.hinweis?`<div class="banner gelb">⚠️ ${esc(res.hinweis)}</div>`:'';
+  let body='';
+  if(typ==='rechnung'){
+    const x=res.rechnung||{}; const pid=matchPerson(x.patient);
+    body=`<div class="grid2">
+      <label class="f span2">Person ${!pid?`<span class="neg">– bitte wählen${x.patient?` (erkannt: „${esc(x.patient)}“)`:''}</span>`:''}<select id="rv_person">${personOptions(pid,'– bitte wählen –')}</select></label>
+      <label class="f">Rechnungsdatum<input type="date" id="rv_datum" value="${esc(normDate(x.datum))}"></label>
+      <label class="f">Betrag (€)<input inputmode="decimal" id="rv_betrag" value="${esc(numIn(num(x.betrag)))}"></label>
+      <label class="f span2">Arzt / Leistungserbringer<input id="rv_arzt" value="${esc(x.arzt||'')}"></label>
+      <label class="f">Rechnungsnr.<input id="rv_nummer" value="${esc(x.nummer||'')}"></label>
+      <label class="f">Leistung<input id="rv_beschr" value="${esc(x.beschreibung||'')}"></label>
+    </div>`;
+  }else if(typ==='beihilfe'||typ==='pkv'){
+    const x=res.bescheid||{}; let pos=Array.isArray(x.positionen)&&x.positionen.length?x.positionen:[{}];
+    pos.forEach(p=>{p._pid=matchPerson(p.patient);});
+    x.positionen=pos; res.bescheid=x;
+    body=`<div class="grid2">
+      <label class="f">Bescheiddatum<input type="date" id="rv_bdatum" value="${esc(normDate(x.datum))}"></label>
+      <label class="f">${typ==='beihilfe'?'Antragsnummer':'Abrechnungsnr.'}<input id="rv_antrag" value="${esc(x.antragsnummer||'')}"></label>
+      <label class="f span2">Gesamt erstattet (€)<input inputmode="decimal" id="rv_gesamt" value="${esc(numIn(num(x.gesamt_erstattet)))}"></label>
+    </div>
+    ${pos.map((p,i)=>{
+      const ranked=S.rechnungen.map(r=>({r,s:scoreMatch(p,r,typ)})).sort((a,b)=>b.s-a.s||(b.r.datum||'').localeCompare(a.r.datum||''));
+      const best=ranked.length&&ranked[0].s>=50?ranked[0].r.id:'__new';
+      return `<div class="pos-card" data-i="${i}"><div class="hd"><span>Position ${i+1}</span>${best!=='__new'?'<span class="pos small">✓ Rechnung gefunden</span>':'<span class="muted small">keine passende Rechnung</span>'}</div>
+      <div class="grid2">
+        <label class="f span2">Zuordnung<select data-k="zu"><option value="__new" ${best==='__new'?'selected':''}>➕ Neue Rechnung anlegen</option><option value="__skip">Ignorieren</option>
+          ${ranked.map(({r,s})=>`<option value="${r.id}" ${r.id===best?'selected':''}>${s>=50?'✓ ':''}${dDE(r.datum)} · ${esc(pName(r.personId))} · ${esc((r.arzt||r.beschreibung||'').slice(0,28))} · ${eur(num(r.betrag))}</option>`).join('')}</select></label>
+        <label class="f">Person ${!p._pid&&p.patient?`<span class="neg small">(„${esc(p.patient)}“)</span>`:''}<select data-k="person">${personOptions(p._pid,'– bitte wählen –')}</select></label>
+        <label class="f">Rechnungsdatum<input type="date" data-k="rdatum" value="${esc(normDate(p.rechnungsdatum))}"></label>
+        <label class="f">Rechnungsbetrag (€)<input inputmode="decimal" data-k="rbetrag" value="${esc(numIn(num(p.rechnungsbetrag)))}"></label>
+        <label class="f">Erstattet (€)<input inputmode="decimal" data-k="erst" value="${esc(numIn(num(p.erstattet)))}"></label>
+        ${typ==='beihilfe'?`<label class="f">Beihilfefähig (€)<input inputmode="decimal" data-k="faehig" value="${esc(numIn(num(p.beihilfefaehig)))}"></label>
+        <label class="f">Satz %<input inputmode="numeric" data-k="satz" value="${esc(numIn(num(p.satz)))}"></label>`:''}
+        <label class="f span2">Leistungserbringer / Art<input data-k="le" value="${esc([p.leistungserbringer,p.leistungsart].filter(Boolean).join(' · '))}"></label>
+        <label class="f span2">Kürzungsgrund<input data-k="grund" value="${esc(p.grund||'')}"></label>
+      </div></div>`;}).join('')}`;
+  }else if(typ==='bonus'){
+    const x=res.bonus||{};
+    body=`<div class="grid2">
+      <label class="f span2">Art<input id="rv_art" value="${esc(x.art||'Beitragsrückerstattung')}"></label>
+      <label class="f">Für Jahr<input id="rv_jahr" value="${esc(x.jahr||'')}"></label>
+      <label class="f">Betrag (€)<input inputmode="decimal" id="rv_bbetrag" value="${esc(numIn(num(x.betrag)))}"></label>
+      <label class="f">Datum<input type="date" id="rv_bodatum" value="${esc(normDate(x.datum))}"></label>
+      <label class="f">Person<select id="rv_boperson">${personOptions(matchPerson(x.patient),'Ganze Familie')}</select></label>
+    </div>`;
+  }
+  const sh=openModal(`<h3>Ergebnis prüfen</h3><div class="sub">Bitte kurz kontrollieren und ggf. korrigieren.</div>${hinweis}
+    <label class="f" style="margin-bottom:10px">Dokumenttyp<select data-chg="rvtyp">
+      <option value="rechnung" ${typ==='rechnung'?'selected':''}>Arztrechnung</option>
+      <option value="beihilfe" ${typ==='beihilfe'?'selected':''}>Beihilfebescheid</option>
+      <option value="pkv" ${typ==='pkv'?'selected':''}>${esc(S.settings.pkvName)}-Abrechnung</option>
+      <option value="bonus" ${typ==='bonus'?'selected':''}>Bonus / Beitragsrückerstattung</option></select></label>
+    ${body}
+    <div class="acts"><button class="btn" data-act="close">Verwerfen</button><button class="btn pri" data-act="confirmReview">Übernehmen</button></div>`);
+  sh.dataset.review='1';
+}
+async function storePages(pages){const ids=[];for(const p of pages){const id=uid();await Store.putFile(id,p.blob,p.name);ids.push(id);}return ids;}
+async function confirmReview(){
+  const {typ,pages}=RV;
+  if(typ==='rechnung'){
+    const personId=$('#rv_person').value, betrag=num($('#rv_betrag').value), datum=$('#rv_datum').value;
+    if(!personId){alert('Bitte die behandelte Person auswählen.');return;}
+    if(betrag==null){alert('Bitte den Betrag angeben.');return;}
+    const dup=S.rechnungen.find(r=>r.personId===personId&&r.datum===datum&&Math.abs((num(r.betrag)||0)-betrag)<0.015);
+    if(dup&&!confirm('Eine Rechnung mit gleicher Person, gleichem Datum und Betrag gibt es schon. Trotzdem anlegen?')) return;
+    const r={id:uid(),personId,datum,betrag,arzt:$('#rv_arzt').value.trim(),nummer:$('#rv_nummer').value.trim(),beschreibung:$('#rv_beschr').value.trim(),
+      dateiIds:await storePages(pages),eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''};
+    S.rechnungen.push(r); await save(); closeModal(); TAB='rechnungen'; render(); toast('Rechnung gespeichert');
+  }else if(typ==='beihilfe'||typ==='pkv'){
+    const datum=$('#rv_bdatum').value; if(!datum){alert('Bitte das Bescheiddatum angeben.');return;}
+    const antrag=$('#rv_antrag').value.trim();
+    if(antrag&&S.bescheide.some(b=>b.typ===typ&&b.antragsnr===antrag)&&!confirm(`Ein Bescheid mit Nummer ${antrag} ist schon gespeichert. Trotzdem übernehmen?`)) return;
+    const plan=[];
+    for(const card of $$('.pos-card',topSheet())){
+      const g=k=>$(`[data-k="${k}"]`,card)?.value??'';
+      const zu=g('zu'); if(zu==='__skip') continue;
+      const i=Number(card.dataset.i)+1;
+      const erst=num(g('erst')); if(erst==null){alert(`Position ${i}: Bitte den erstatteten Betrag angeben (0 bei Ablehnung).`);return;}
+      const personId=g('person'), rbetrag=num(g('rbetrag'));
+      if(zu==='__new'){ if(!personId){alert(`Position ${i}: Bitte die Person auswählen.`);return;} if(rbetrag==null){alert(`Position ${i}: Bitte den Rechnungsbetrag angeben.`);return;} }
+      plan.push({zu,personId,rdatum:g('rdatum'),rbetrag,erst,faehig:num(g('faehig')),satz:num(g('satz')),le:g('le').trim(),grund:g('grund').trim()});
+    }
+    if(!plan.length){alert('Keine Position zum Übernehmen.');return;}
+    const b={id:uid(),typ,datum,antragsnr:antrag,gesamt:num($('#rv_gesamt').value),dateiIds:await storePages(pages),positionen:[]};
+    const k=typ==='beihilfe'?'beihilfe':'pkv';
+    for(const p of plan){
+      let r;
+      if(p.zu==='__new'){
+        r={id:uid(),personId:p.personId,datum:p.rdatum,betrag:p.rbetrag,arzt:p.le,nummer:'',beschreibung:'',dateiIds:[],eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''};
+        S.rechnungen.push(r);
+      }else{ r=S.rechnungen.find(x=>x.id===p.zu); if(!r) continue; if(p.personId&&!r.personId) r.personId=p.personId; }
+      r[k]=typ==='beihilfe'?{datum,erstattet:p.erst,beihilfefaehig:p.faehig,satz:p.satz,grund:p.grund,bescheidId:b.id}:{datum,erstattet:p.erst,grund:p.grund,bescheidId:b.id};
+      b.positionen.push({rechnungId:r.id,erstattet:p.erst,grund:p.grund});
+    }
+    S.bescheide.push(b); await save(); closeModal(); TAB='uebersicht'; render(); toast(`Bescheid mit ${b.positionen.length} Position${b.positionen.length>1?'en':''} übernommen`);
+  }else if(typ==='bonus'){
+    const betrag=num($('#rv_bbetrag').value); if(betrag==null){alert('Bitte den Betrag angeben.');return;}
+    S.boni.push({id:uid(),art:$('#rv_art').value.trim()||'Bonus',jahr:$('#rv_jahr').value.trim(),betrag,datum:$('#rv_bodatum').value,personId:$('#rv_boperson').value,notiz:'',dateiIds:await storePages(pages)});
+    await save(); closeModal(); TAB='boni'; render(); toast('Bonus gespeichert');
+  }
+}
+
+/* ================= Sammel-Einreichung ================= */
+function openBatch(){
+  const ids=filteredRechnungen().filter(r=>['neu','teilweise'].includes(calc(r).status)).map(r=>r.id);
+  openModal(`<h3>Als eingereicht markieren</h3><div class="sub">${ids.length} Rechnung${ids.length>1?'en':''}</div>
+  <label class="f">Datum<input type="date" id="bt_d" value="${today()}"></label>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="bt_b" checked> bei Beihilfe</label>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" id="bt_p" checked> bei ${esc(S.settings.pkvName)}</label>
+  <div class="small muted" style="margin-top:8px">Bereits gesetzte Daten werden nicht überschrieben.</div>
+  <div class="acts"><button class="btn" data-act="close">Abbrechen</button><button class="btn pri" id="bt_go">Markieren</button></div>`,sh=>{
+    $('#bt_go',sh).onclick=async()=>{const d=$('#bt_d').value||today(),b=$('#bt_b').checked,p=$('#bt_p').checked;
+      S.rechnungen.forEach(r=>{if(!ids.includes(r.id))return; if(b&&!r.eingereichtB&&!r.beihilfe) r.eingereichtB=d; if(p&&!r.eingereichtP&&!r.pkv) r.eingereichtP=d;});
+      await save();closeModal();render();toast('Markiert');};
+  });
+}
+
+/* ================= Sicherung ================= */
+async function exportBackup(){
+  toast('Sicherung wird erstellt …');
+  const files={};
+  for(const id of await Store.fileIds()){const f=await Store.getFile(id); if(f) files[id]={type:f.type,name:f.name,dataURL:await blobToDataURL(f.blob)};}
+  S.settings.lastBackup=today();
+  const out={app:'beihilfe-tracker',version:2,exportedAt:new Date().toISOString(),state:S,files};
+  const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`beihilfe-sicherung-${today()}.json`;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+  await save(); render();
+}
+async function importBackup(file){
+  let data; try{data=JSON.parse(await file.text())}catch(e){alert('Datei ist keine gültige Sicherung.');return;}
+  if(data&&Array.isArray(data.rechnungen)&&!data.app){ // alte v1-Sicherung
+    if(!confirm('Alte Sicherung (Version 1) gefunden. Daten übernehmen? Vorhandene Daten bleiben erhalten.')) return;
+    localStorage.setItem('beihilfe_tracker_state_v1',JSON.stringify(data)); await migrateV1(); await save(); render(); toast('Importiert'); return;
+  }
+  if(!data||data.app!=='beihilfe-tracker'){alert('Datei ist keine Sicherung dieses Tools.');return;}
+  if(!confirm(`Sicherung vom ${dDE((data.exportedAt||'').slice(0,10))} einspielen? Alle aktuellen Daten auf diesem Gerät werden ersetzt.`)) return;
+  await Store.clearFiles();
+  for(const [id,f] of Object.entries(data.files||{})){try{await Store.putFile(id,await dataURLToBlob(f.dataURL),f.name)}catch(e){console.warn(e)}}
+  S=normalizeState(data.state); await save(); render(); toast('Sicherung eingespielt');
+}
+
+/* ================= Aktionen ================= */
+const A={
+  close:()=>closeModal(),
+  tab:el=>{TAB=el.dataset.arg;render();},
+  scan:()=>openScan(),
+  cam:()=>$('#inCam').click(),
+  pick:()=>$('#inPick').click(),
+  rmPage:el=>{const i=Number(el.dataset.arg);const p=PAGES[i];if(p&&p.url)URL.revokeObjectURL(p.url);PAGES.splice(i,1);renderPages();},
+  analyze:()=>runAnalyze(),
+  confirmReview:()=>confirmReview(),
+  openR:el=>openRechnung(el.dataset.arg),
+  newR:()=>openRechnung(null),
+  saveR:()=>saveRechnung(),
+  delR:async()=>{const r=RCTX.r;if(!confirm('Rechnung wirklich löschen?'))return;for(const id of r.dateiIds)await Store.delFile(id);S.rechnungen=S.rechnungen.filter(x=>x.id!==r.id);await save();closeModal();render();toast('Gelöscht');},
+  attach:()=>$('#inAttach').click(),
+  rmFile:(el,e)=>{e.stopPropagation();const id=el.dataset.id;if(RCTX&&!RCTX.rmIds.includes(id)){RCTX.rmIds.push(id);el.parentElement.remove();}},
+  viewFile:el=>viewFiles([el.dataset.id]),
+  setToday:el=>{$('#'+el.dataset.arg).value=today();},
+  gotoStatus:el=>{Object.assign(F,{q:'',person:'',jahr:'',status:el.dataset.arg});TAB='rechnungen';render();},
+  openB:el=>openBescheid(el.dataset.arg),
+  delB:el=>deleteBescheid(el.dataset.arg),
+  newBonus:()=>openBonus(null),
+  openBonus:el=>openBonus(el.dataset.arg),
+  saveBonus:()=>saveBonus(),
+  delBonus:async()=>{const b=BCTX.b;if(!confirm('Bonus löschen?'))return;for(const id of b.dateiIds)await Store.delFile(id);S.boni=S.boni.filter(x=>x.id!==b.id);await save();closeModal();render();},
+  batchSubmit:()=>openBatch(),
+  saveKey:()=>{setKey($('#set_key').value.trim());const m=$('#set_model').value.trim();if(m)S.settings.model=m;save();render();toast('Gespeichert');},
+  testKey:async el=>{setKey($('#set_key').value.trim());const m=$('#set_model').value.trim();if(m)S.settings.model=m;el.disabled=true;el.innerHTML='<span class="spin"></span>';
+    try{const key=getKey();if(!key)throw new Error('Kein Key eingetragen.');
+      const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:S.settings.model,max_tokens:5,messages:[{role:'user',content:'Hi'}]})});
+      if(res.ok){alert('✓ Verbindung funktioniert.');}else{let msg='';try{msg=(await res.json()).error?.message||''}catch(e){}alert(apiError(res.status,msg));}
+    }catch(e){alert(e.message==='Failed to fetch'||e.message==='Load failed'?'Keine Verbindung. Internet prüfen.':e.message)}
+    el.disabled=false;el.textContent='Verbindung testen';save();},
+  addPerson:()=>{S.personen.push({id:'p_'+uid(),name:'Neue Person',kuerzel:'',satz:80});render();},
+  delPerson:async el=>{const id=el.dataset.arg;if(S.rechnungen.some(r=>r.personId===id)){alert('Diese Person hat Rechnungen und kann nicht entfernt werden.');return;}if(!confirm('Person entfernen?'))return;S.personen=S.personen.filter(p=>p.id!==id);await save();render();},
+  savePersons:async()=>{$$('#pers [data-pid]').forEach(row=>{const p=P(row.dataset.pid);if(!p)return;p.name=$('[data-k="name"]',row).value.trim()||p.name;p.kuerzel=$('[data-k="kuerzel"]',row).value.trim().toUpperCase();const s=num($('[data-k="satz"]',row).value);if(s!=null)p.satz=s;});await save();render();toast('Gespeichert');},
+  saveSettings:async()=>{S.settings.pkvName=$('#set_pkv').value.trim()||'PKV';S.settings.beihilfeName=$('#set_bh').value.trim()||'Beihilfe';S.settings.familie=$('#set_fam').value.trim();await save();render();toast('Gespeichert');},
+  export:()=>exportBackup(),
+  import:()=>$('#inImport').click(),
+  wipe:async()=>{if(!confirm('Wirklich ALLE Daten löschen?'))return;if(prompt('Zur Bestätigung LÖSCHEN eintippen:')!=='LÖSCHEN')return;await Store.clearFiles();const keep=S.personen,set=S.settings;S=DEFAULT_STATE();S.personen=keep;S.settings=set;await save();render();toast('Alle Daten gelöscht');}
+};
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab]'); if(t&&t.parentElement.id==='tabs'){TAB=t.dataset.tab;window.scrollTo(0,0);render();return;}
+  const a=e.target.closest('[data-act]'); if(!a) return;
+  const fn=A[a.dataset.act]; if(fn){e.preventDefault();fn(a,e);}
+});
+document.addEventListener('input',e=>{
+  const k=e.target.dataset.chg; if(k==='fq'){F.q=e.target.value;const pos=e.target.selectionStart;render();const i=$('[data-chg="fq"]');if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(_){}}}
+});
+document.addEventListener('change',e=>{
+  const k=e.target.dataset.chg; if(!k) return;
+  if(k==='ovy'){OVY=e.target.value;render();}
+  else if(k==='fperson'){F.person=e.target.value;render();}
+  else if(k==='fjahr'){F.jahr=e.target.value;render();}
+  else if(k==='fstatus'){F.status=e.target.value;render();}
+  else if(k==='rvtyp'){RV.typ=e.target.value;renderReview();}
+});
+$('#inCam').addEventListener('change',async e=>{const fs=Array.from(e.target.files);e.target.value='';await addPages(fs);});
+$('#inPick').addEventListener('change',async e=>{const fs=Array.from(e.target.files);e.target.value='';await addPages(fs);});
+$('#inAttach').addEventListener('change',async e=>{const fs=Array.from(e.target.files);e.target.value='';if(!RCTX)return;
+  for(const f of fs){try{const blob=f.type==='application/pdf'?f:await compress(f);RCTX.newFiles.push({blob,name:f.name});
+    const th=$('#rd_thumbs');if(th)th.insertAdjacentHTML('beforeend',`<div class="thumb">${blob.type.startsWith('image/')?`<img data-objurl src="${URL.createObjectURL(blob)}">`:'PDF'}</div>`);}catch(err){alert(err.message)}}});
+$('#inImport').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await importBackup(f);});
+
+/* ================= Start ================= */
+(async()=>{
+  await Store.init();
+  const loaded=await Store.loadState();
+  S=normalizeState(loaded||DEFAULT_STATE());
+  if(!loaded){ if(await migrateV1()){await save();setTimeout(()=>toast('Daten aus der alten Version übernommen'),400);} else await save(); }
+  try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();}catch(e){}
+  render();
+})().catch(e=>{$('#view').innerHTML=`<div class="banner rot">Fehler beim Start: ${esc(e.message||e)}</div>`;});
+
+// nur für Tests
+window.__BT={num,normDate,matchPerson,calc,scoreMatch,addMonths,daysBetween,get S(){return S},set S(v){S=v}};
+})();
+</script>
+</body>
+</html>
