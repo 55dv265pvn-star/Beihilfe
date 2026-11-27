@@ -74,7 +74,18 @@ table.t td.n,table.t th.n{text-align:right}
 .filters input,.filters select{flex:1 1 130px}
 input,select,textarea{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 10px;font-size:16px;width:100%;min-width:0}
 textarea{resize:vertical}
-label.f{display:flex;flex-direction:column;gap:3px;font-size:.76rem;color:var(--soft);font-weight:600}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:40px;text-align:left;line-height:1.2}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+.grid2>*,.grid3>*,label.f{min-width:0}
+.tip{border-left:4px solid var(--blau)}
+.tip .adv{padding:8px 0;border-top:1px solid var(--line)}
+.tip .adv:first-of-type{border-top:0;padding-top:0}
+.tip .adv b{display:block;margin-bottom:2px}
+.tip .adv p{margin:0;font-size:.86rem}
+.fb li{margin-bottom:6px}
+label.f{display:block;font-size:.76rem;color:var(--soft);font-weight:600}
+label.f>input,label.f>select,label.f>textarea{display:block;margin-top:3px}
+label.f>.row{margin-top:3px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
 @media(max-width:560px){.grid3{grid-template-columns:1fr 1fr}.m1{grid-template-columns:1fr}.m1 .span2{grid-column:span 1}}
@@ -221,7 +232,8 @@ async function save(){try{await Store.saveState()}catch(e){console.error(e);aler
 /* ================= Datenmodell ================= */
 const DEFAULT_STATE=()=>({
   version:2,
-  settings:{pkvName:'DBV (AXA)',beihilfeName:'Beihilfe NRW',model:'claude-sonnet-5-5',lastBackup:null,familie:''},
+  settings:{pkvName:'DBV (AXA)',beihilfeName:'Beihilfe NRW',model:'claude-sonnet-5-5',lastBackup:null,familie:'',absender:'',beihilfeNr:'',versNr:'',beihilfeAnschrift:'Zentrale Scanstelle Beihilfe\n32746 Detmold'},
+  feedback:[], log:[],
   personen:[
     {id:'p_b',name:'Ich',kuerzel:'B',satz:70},
     {id:'p_e',name:'Ehepartner',kuerzel:'E',satz:70},
@@ -245,6 +257,7 @@ function normalizeState(s){
   s.rechnungen.forEach(r=>{r.dateiIds=r.dateiIds||[];});
   s.bescheide.forEach(b=>{b.dateiIds=b.dateiIds||[];b.positionen=b.positionen||[];});
   s.boni.forEach(b=>{b.dateiIds=b.dateiIds||[];});
+  s.feedback=Array.isArray(s.feedback)?s.feedback:[]; s.log=Array.isArray(s.log)?s.log:[];
   s.version=2; return s;
 }
 const P=id=>S.personen.find(p=>p.id===id);
@@ -338,7 +351,7 @@ const SCHEMA={type:'object',required:['dokumente'],properties:{dokumente:{type:'
   dateien:{type:'array',items:{type:'integer'}},
   rechnung:{type:'object',properties:{patient:{type:'string'},arzt:{type:'string'},datum:{type:'string',description:'JJJJ-MM-TT'},betrag:NUM,nummer:{type:'string'},beschreibung:{type:'string'}}},
   bescheid:{type:'object',properties:{datum:{type:'string'},antragsnummer:{type:'string'},gesamt_erstattet:NUM,positionen:{type:'array',items:{type:'object',properties:{
-    patient:{type:'string'},rechnungsdatum:{type:'string'},rechnungsbetrag:NUM,leistungserbringer:{type:'string'},leistungsart:{type:'string'},beihilfefaehig:NUM,satz:NUM,erstattet:NUM,grund:{type:'string'}}}}}},
+    patient:{type:'string'},beleg:{type:'string',description:'Beleg-Nr. laut Bescheid'},rechnungsdatum:{type:'string'},rechnungsbetrag:NUM,leistungserbringer:{type:'string'},leistungsart:{type:'string'},beihilfefaehig:NUM,satz:NUM,erstattet:NUM,grund:{type:'string'}}}}}},
   bonus:{type:'object',properties:{art:{type:'string'},jahr:{type:'string'},datum:{type:'string'},betrag:NUM,patient:{type:'string'}}},
   hinweis:{type:'string'}}}}}};
 
@@ -501,7 +514,7 @@ function vUebersicht(){
   const neu=S.rechnungen.filter(r=>calc(r).status==='neu');
   if(neu.length) todo.push({cls:'blau',ic:'📤',t:`${neu.length} Rechnung${neu.length>1?'en':''} noch nicht eingereicht`,s:`zusammen ${eur(neu.reduce((a,r)=>a+(num(r.betrag)||0),0))}`,act:'gotoStatus',arg:'neu'});
   S.rechnungen.forEach(r=>{const w=widerspruch(r); if(w) todo.push({cls:'rot',ic:'⚖️',t:`Widerspruchsfrist: noch ${w.tage} Tag${w.tage===1?'':'e'}`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · Beihilfe ${eur(w.kuerzung)} unter Soll · Frist ${dDE(w.frist)}`,act:'openR',arg:r.id});});
-  S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='differenz') todo.push({cls:'rot',ic:'❗',t:`${eur(c.rest)} nicht erstattet`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ${dDE(r.datum)}`,act:'openR',arg:r.id});});
+  S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='differenz'){const tip=ratschlaege(r)[0]; todo.push({cls:'rot',ic:'❗',t:`${eur(c.rest)} nicht erstattet`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'}${tip?' · Tipp: '+tip.t:''}`,act:'openR',arg:r.id});}});
   S.rechnungen.forEach(r=>{const c=calc(r); if(c.status==='teilweise'){const fehlt=c.hasB?S.settings.pkvName:'Beihilfe'; const eing=c.hasB?r.eingereichtP:r.eingereichtB;
     if(!eing) todo.push({cls:'gelb',ic:'📨',t:`Noch bei ${fehlt} einreichen`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ${eur(c.betrag)}`,act:'openR',arg:r.id});}});
   S.rechnungen.forEach(r=>{const l=wartetLange(r); if(l.length) todo.push({cls:'gelb',ic:'⏳',t:`Über 6 Wochen kein Bescheid (${l.join(', ')})`,s:`${pName(r.personId)} · ${r.arzt||r.beschreibung||'Rechnung'} · ggf. nachfragen`,act:'openR',arg:r.id});});
@@ -609,6 +622,11 @@ function vEinstellungen(){
     <label class="f">Krankenversicherung<input id="set_pkv" value="${esc(S.settings.pkvName)}"></label>
     <label class="f">Beihilfestelle<input id="set_bh" value="${esc(S.settings.beihilfeName)}"></label>
     <label class="f span2">Name in der Kopfzeile<input id="set_fam" value="${esc(S.settings.familie)}"></label>
+    <label class="f">Beihilfenummer<input id="set_bnr" value="${esc(S.settings.beihilfeNr)}"></label>
+    <label class="f">Versicherungsnr. ${esc(S.settings.pkvName)}<input id="set_vnr" value="${esc(S.settings.versNr)}"></label>
+    <label class="f span2">Dein Name & Adresse (für Briefentwürfe)<textarea id="set_abs" rows="3" placeholder="Vorname Nachname&#10;Straße Nr.&#10;PLZ Ort">${esc(S.settings.absender)}</textarea></label>
+    <label class="f span2">Anschrift für Widersprüche an die Beihilfe<textarea id="set_bha" rows="2">${esc(S.settings.beihilfeAnschrift)}</textarea></label>
+    <div class="span2 small muted">Diese Angaben bleiben auf deinem Gerät und werden nur beim Erstellen eines Briefentwurfs an die KI geschickt.</div>
     <div class="span2 right"><button class="btn pri sm" data-act="saveSettings">Speichern</button></div>
   </div>
   <h2>Datensicherung</h2>
@@ -617,9 +635,118 @@ function vEinstellungen(){
     <div class="small muted" style="margin-top:4px">Letzte Sicherung: ${S.settings.lastBackup?dDE(S.settings.lastBackup):'noch nie'} · Speicher: ${idb?'IndexedDB':'localStorage (eingeschränkt)'}</div>
     <div class="row" style="margin-top:10px"><button class="btn pri sm" data-act="export">💾 Sicherung exportieren</button><button class="btn sm" data-act="import">Sicherung importieren</button></div>
   </div>
+  <h2>Verbesserungen & Feedback</h2>
+  <div class="card">
+    <div class="small">Notiere hier, was stört oder fehlt – direkt, wenn es dir auffällt. Fehler beim Scannen werden automatisch mitprotokolliert (ohne Beträge oder Namen).</div>
+    <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="fb_text" placeholder="z. B. Bei Zahnarztrechnungen wird das Datum falsch erkannt"><button class="btn sm" data-act="addFb">Notieren</button></div>
+    ${S.feedback.length?`<ul class="fb small" style="margin:10px 0 0;padding-left:18px">${S.feedback.map((f,i)=>`<li>${esc(f.text)} <span class="muted">(${dDE(f.datum)})</span> <a href="#" data-act="delFb" data-arg="${i}">entfernen</a></li>`).join('')}</ul>`:''}
+    <div class="small muted" style="margin-top:8px">${S.log.length} protokollierte Fehler</div>
+    <div class="row" style="margin-top:8px"><button class="btn pri sm" data-act="copyFb">📋 Feedback-Bericht kopieren</button>${S.log.length?'<button class="btn sm" data-act="clearLog">Protokoll leeren</button>':''}</div>
+    <div class="small muted" style="margin-top:6px">Den Bericht einfach im Chat bei Claude einfügen – daraus entsteht die nächste Version.</div>
+  </div>
   <h2>Gefahrenzone</h2>
   <div class="card"><button class="btn sm dng" data-act="wipe">Alle Daten löschen</button></div>
-  <div class="small muted" style="margin:14px 0;text-align:center">Beihilfe-Tracker v2.0</div>`;
+  <div class="small muted" style="margin:14px 0;text-align:center">Beihilfe-Tracker v2.1</div>`;
+}
+
+/* ================= Ratschläge: Was tun, wenn Geld fehlt? ================= */
+function ratschlaege(r){
+  const out=[]; if(r.akzeptiert) return out;
+  const c=calc(r), bh=r.beihilfe||{}, pk=r.pkv||{}, pkv=S.settings.pkvName;
+  const gB=norm(bh.grund), gP=norm(pk.grund);
+  const w=widerspruch(r);
+  const frist=w?` Widerspruchsfrist: ${dDE(w.frist)} (noch ${w.tage} Tage).`:(bh.datum&&c.abwB<-0.009?` Achtung: Die Widerspruchsfrist (1 Monat) ist seit ${dDE(addMonths(bh.datum,1))} abgelaufen – möglich ist dann nur noch ein formloser Antrag auf Überprüfung.`:'');
+  const pctB=Math.round(c.satzB*100);
+  if(c.status==='neu') out.push({t:'Rechnung einreichen',x:`Bei der Beihilfe (${pctB} % = ${eur(c.sollB)}) und bei der ${pkv} (${eur(c.sollP)}) einreichen und hier als eingereicht markieren.`});
+  if(c.status==='teilweise'){
+    if(!c.hasP) out.push({t:`Noch bei der ${pkv} einreichen`,x:`Die Beihilfe hat entschieden. Für den Restanteil (${100-pctB} % = ${eur(c.sollP)}) die Rechnung bei der ${pkv} einreichen.`});
+    else out.push({t:'Noch bei der Beihilfe einreichen',x:`Die ${pkv} hat gezahlt. Für den Beihilfeanteil (${pctB} % = ${eur(c.sollB)}) die Rechnung bei der Beihilfe einreichen.`});
+  }
+  const kB=c.abwB!=null&&c.abwB<-0.009?-c.abwB:0, kP=c.abwP!=null&&c.abwP<-0.009?-c.abwP:0;
+  if(c.status==='differenz'&&c.rest<1){out.push({t:'Rundungsdifferenz',x:'Weniger als 1 € – fast sicher eine Rundung. Einfach als abgeschlossen markieren.'});return out;}
+  if(kB){
+    if(/bereits|doppelt|wiederholt|schon|erneut/.test(gB)) out.push({t:'Beleg doppelt eingereicht',x:`Laut Bescheid wurde dieser Beleg schon in einem früheren Antrag abgerechnet. Wahrscheinlich fehlt kein Geld: Im früheren Bescheid prüfen, ob er dort korrekt erstattet wurde. Wenn ja, diese Rechnung als „abgeschlossen“ markieren oder löschen, falls sie hier doppelt erfasst ist.`});
+    else if(/schwellen|2 3|faktor|steiger|begrund|goz|goa|gebuhrensatz/.test(gB)) out.push({t:'Erhöhter Gebührensatz nicht anerkannt',x:`Die Beihilfe hat nur bis zum 2,3-fachen Satz erstattet (${eur(kB)} weniger). So holst du das Geld zurück: 1) Praxis um eine patientenbezogene Begründung für jede Position über 2,3-fach bitten (Pflicht nach § 10 Abs. 3 GOZ bzw. § 12 Abs. 3 GOÄ). Allgemeine Hinweise wie „Kompositfüllung“, „Lupe“ oder „Adhäsivtechnik“ erkennt die Beihilfe NRW nicht an – es müssen besondere Schwierigkeit oder besonderer Zeitaufwand bei diesem Patienten genannt werden. 2) Mit der Begründung Widerspruch einlegen.${frist} 3) Kann die Praxis nichts Konkretes begründen, ist der erhöhte Satz angreifbar – dann Rechnungskorrektur verlangen.`,akt:['arzt','widerspruch']});
+    else if(/hochstbetrag|hochstsatz|begrenz|pauschal|obergrenze/.test(gB)) out.push({t:'Höchstbetrag erreicht',x:`Für diese Leistung gilt ein fester Höchstbetrag (typisch bei Brillen, Heilpraktiker, bestimmten Hilfsmitteln). Ein Widerspruch hat kaum Aussicht. Prüfen, ob die ${pkv} laut Tarif mehr übernimmt.`,akt:['dbv']});
+    else if(/nicht beihilfefahig|ausgeschlossen|ausschluss|keine beihilfe|wahlleistung|nicht verschreibungspflicht|nicht notwendig|nicht anerkannt/.test(gB)) out.push({t:'Leistung nicht beihilfefähig',x:`1) Prüfen, ob die Ablehnung stimmt – z. B. ob eine ärztliche Verordnung vorlag oder die Leistung medizinisch notwendig war. Dann Widerspruch mit Nachweis.${frist} 2) Bei der ${pkv} nachfragen, ob der Tarif die Kosten trotzdem trägt.`,akt:['widerspruch','dbv']});
+    else if(/nachweis|unterlage|fehlt|verordnung|rezept|unvollstandig|kopie/.test(gB)) out.push({t:'Unterlagen nachreichen',x:`Die Beihilfe vermisst einen Nachweis. Fehlendes (z. B. Verordnung, Rezept, Kostenvoranschlag) mit Antrags- und Beleg-Nr. nachreichen – möglichst innerhalb der Frist.${frist}`});
+    else if(/abschlag|eigenbehalt|kostendampf|selbstbehalt|abzug/.test(gB)) out.push({t:'Gesetzlicher Abzug',x:'Das ist ein gesetzlich vorgesehener Abzug und nicht anfechtbar. Als abgeschlossen markieren.'});
+    else out.push({t:`Beihilfe zahlt ${eur(kB)} weniger als erwartet`,x:(bh.grund?`Grund laut Bescheid: „${bh.grund}“. `:'Im Tool ist kein Kürzungsgrund erfasst – bitte im Bescheidtext nachsehen. ')+`Prüfen: Stimmt der Bemessungssatz (${pctB} %)? Stimmt der beihilfefähige Betrag? Ist die Kürzung nicht nachvollziehbar, Widerspruch einlegen.${frist}`,akt:['widerspruch']});
+  }
+  if(kP){
+    const gleich=kB&&/schwellen|2 3|faktor|steiger|begrund|goz|goa/.test(gB+' '+gP);
+    out.push({t:`${pkv} zahlt ${eur(kP)} weniger als erwartet`,x:(pk.grund?`Grund: „${pk.grund}“. `:'')+(gleich?`Die ${pkv} hat offenbar dieselben Positionen gekürzt wie die Beihilfe. Die Begründung der Praxis nachreichen – dann zahlen meist beide nach.`:`Als Restkostenversicherung zahlt die ${pkv} ${100-pctB} % der erstattungsfähigen Kosten. Weicht die Zahlung ab, die Abrechnung schriftlich hinterfragen und um Erläuterung bitten.`),akt:gleich?['arzt','dbv']:['dbv']});
+  }
+  if(c.status==='differenz'&&!kB&&!kP) out.push({t:'Rest ohne erkennbare Kürzung',x:'Beide Stellen haben ihren erwarteten Anteil gezahlt, trotzdem bleibt ein Rest. Prüfen, ob der Rechnungsbetrag stimmt oder ob ein Teil der Rechnung gar nicht eingereicht wurde.'});
+  const l=wartetLange(r); if(l.length) out.push({t:'Bearbeitung dauert ungewöhnlich lange',x:`Seit über 6 Wochen kein Bescheid von ${l.join(' und ')}. Nach dem Bearbeitungsstand fragen und prüfen, ob der Antrag angekommen ist.`,akt:l.includes(pkv)?['dbv']:[]});
+  if(c.status==='differenz') out.push({t:'Oder: abschließen',x:'Willst du nichts unternehmen, unten „Abgeschlossen – Eigenanteil“ anhaken. Dann verschwindet der Posten aus dem Handlungsbedarf.'});
+  return out;
+}
+const BRIEF={widerspruch:'✍️ Widerspruch entwerfen',arzt:'✉️ Begründung bei Praxis anfordern',dbv:`✉️ Nachfrage an Versicherung`};
+function ratHTML(r){
+  const a=ratschlaege(r); if(!a.length) return '';
+  return `<div class="sec tip"><h4>💡 Was tun?</h4>${a.map(x=>`<div class="adv"><b>${esc(x.t)}</b><p>${esc(x.x)}</p>${(x.akt||[]).length?`<div class="row" style="margin-top:6px">${x.akt.map(k=>`<button class="btn sm" data-act="brief" data-arg="${k}">${esc(k==='dbv'?'✉️ Nachfrage an '+S.settings.pkvName:BRIEF[k])}</button>`).join('')}</div>`:''}</div>`).join('')}
+  <div class="small muted" style="margin-top:8px">Hinweise ohne Gewähr, keine Rechtsberatung.</div></div>`;
+}
+
+/* ================= KI-Briefentwürfe ================= */
+async function askText(prompt){
+  const key=getKey(); if(!key) throw new Error('Kein API-Key hinterlegt. Bitte unter Einstellungen eintragen.');
+  let res;
+  try{res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:S.settings.model,max_tokens:2000,messages:[{role:'user',content:prompt}]})});}
+  catch(e){throw new Error('Keine Verbindung zum KI-Dienst. Bitte Internetverbindung prüfen.')}
+  if(!res.ok){let msg='';try{msg=(await res.json()).error?.message||''}catch(e){} throw new Error(apiError(res.status,msg));}
+  const data=await res.json();
+  return (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+}
+async function openBrief(art){
+  const r=RCTX&&RCTX.r; if(!r) return;
+  const c=calc(r), bh=r.beihilfe||{}, pk=r.pkv||{}, st=S.settings;
+  const bB=S.bescheide.find(b=>b.id===bh.bescheidId), bP=S.bescheide.find(b=>b.id===pk.bescheidId);
+  const fakten=[
+    `Patient: ${pName(r.personId)}`,
+    `Rechnung: ${r.arzt||'–'}, Rechnungsdatum ${dDE(r.datum)}, Rechnungsnr. ${r.nummer||'–'}, Betrag ${eur(c.betrag)}, Leistung: ${r.beschreibung||'–'}`,
+    `Beihilfe: Bescheid vom ${dDE(bh.datum)}, Antragsnummer ${bB?.antragsnr||'–'}, Beleg-Nr. ${bh.beleg||'–'}, Bemessungssatz ${Math.round(c.satzB*100)} %, beihilfefähig ${eur(num(bh.beihilfefaehig))}, erstattet ${eur(c.istB)}, erwartet ${eur(c.sollB)}, Kürzungsgrund: ${bh.grund||'–'}`,
+    `${st.pkvName}: Abrechnung vom ${dDE(pk.datum)}, Nr. ${bP?.antragsnr||'–'}, erstattet ${eur(c.istP)}, erwartet ${eur(c.sollP)}, Kürzungsgrund: ${pk.grund||'–'}`,
+    `Beihilfenummer: ${st.beihilfeNr||'[Beihilfenummer]'}; Versicherungsnummer ${st.pkvName}: ${st.versNr||'[Versicherungsnummer]'}`,
+    `Absender: ${st.absender?st.absender.replace(/\n/g,', '):'[Name, Anschrift]'}`,
+    r.notiz?`Notiz des Nutzers: ${r.notiz}`:''
+  ].filter(Boolean).join('\n');
+  const auftrag={
+    widerspruch:`Schreibe einen sachlichen, kurzen Widerspruch gegen den Beihilfebescheid an die Beihilfestelle (Anschrift: ${st.beihilfeAnschrift.replace(/\n/g,', ')||'[Anschrift Beihilfestelle]'}, ${st.beihilfeName}). Nenne Beihilfenummer, Antragsnummer und Beleg-Nr. im Betreff. Begründe anhand des Kürzungsgrunds, warum die volle Erstattung beantragt wird. Wenn die Kürzung den erhöhten Gebührensatz betrifft: Kündige an, dass die ausführliche patientenbezogene Begründung der Praxis beigefügt wird bzw. nachgereicht wird, und beantrage die Neuberechnung.`,
+    arzt:`Schreibe eine freundliche, kurze Bitte an die Praxis (${r.arzt||'[Praxis]'}). Die Beihilfe hat Positionen über dem 2,3-fachen Satz nicht anerkannt bzw. gekürzt (Grund: ${bh.grund||pk.grund||'–'}). Bitte um eine ausführliche, patientenbezogene Begründung je Position über dem Schwellenwert gemäß § 10 Abs. 3 GOZ bzw. § 12 Abs. 3 GOÄ – mit konkreten Umständen (besondere Schwierigkeit, Zeitaufwand), nicht nur Verfahrensbezeichnungen. Alternativ um eine korrigierte Rechnung bitten.`,
+    dbv:`Schreibe eine kurze, sachliche Nachfrage an die ${st.pkvName} (Leistungsabteilung). Bitte um Erläuterung bzw. Überprüfung der Abrechnung, weil weniger erstattet wurde als erwartet${c.hasP?'':' oder weil noch keine Abrechnung vorliegt'}. Nenne Versicherungsnummer, Rechnungsdatum, Leistungserbringer und Beträge.`
+  }[art];
+  const prompt=`${auftrag}
+
+Fakten:
+${fakten}
+
+Regeln: Deutsch, sachlich-höflich, maximal eine Seite. Ort und Datum "${dDE(today())}" oben rechts. Fehlende Angaben als [Platzhalter in eckigen Klammern]. Keine erfundenen Paragraphen oder Fakten. Gib nur den Brieftext aus, ohne Vorbemerkung.`;
+  const sh=openModal(`<h3>${esc(art==='dbv'?'Nachfrage an '+st.pkvName:BRIEF[art].slice(3))}</h3><div class="sub">Entwurf – bitte prüfen und anpassen.</div><div id="br_body"><div class="empty"><span class="spin"></span> KI schreibt den Entwurf …</div></div>
+  <div class="acts"><button class="btn" data-act="close">Schließen</button><button class="btn" id="br_mail" disabled>E-Mail</button><button class="btn pri" id="br_copy" disabled>Kopieren</button></div>`);
+  try{
+    const text=await askText(prompt);
+    $('#br_body',sh).innerHTML=`<textarea id="br_text" rows="18" style="font-size:14px">${esc(text)}</textarea><div class="small muted" style="margin-top:6px">KI-Entwurf ohne Gewähr. Widersprüche müssen schriftlich (Brief, unterschrieben) eingehen – E-Mail reicht in der Regel nicht.</div>`;
+    const cp=$('#br_copy',sh), ml=$('#br_mail',sh); cp.disabled=false; ml.disabled=false;
+    cp.onclick=async()=>{const t=$('#br_text',sh).value;try{await navigator.clipboard.writeText(t);toast('Kopiert')}catch(e){$('#br_text',sh).select();document.execCommand('copy');toast('Kopiert')}};
+    ml.onclick=()=>{const t=$('#br_text',sh).value;location.href='mailto:?subject='+encodeURIComponent('Rechnung vom '+dDE(r.datum)+' – '+pName(r.personId))+'&body='+encodeURIComponent(t);};
+  }catch(e){logErr('Brief: '+e.message);$('#br_body',sh).innerHTML=`<div class="banner rot">${esc(e.message)}</div>`;}
+}
+
+/* ================= Fehlerprotokoll & Feedback ================= */
+function logErr(m){try{S.log.push({d:new Date().toISOString().slice(0,16).replace('T',' '),m:String(m).slice(0,200)});S.log=S.log.slice(-30);save();}catch(e){}}
+window.addEventListener('error',e=>logErr('JS: '+(e.message||'')+' @'+(e.lineno||'')));
+window.addEventListener('unhandledrejection',e=>logErr('Promise: '+(e.reason&&e.reason.message||e.reason)));
+function feedbackReport(){
+  const cnt={};S.rechnungen.forEach(r=>{const s=calc(r).status;cnt[s]=(cnt[s]||0)+1});
+  return ['Beihilfe-Tracker Feedback-Bericht','Version: 2.1','Gerät: '+navigator.userAgent.replace(/\(.*?\)/,m=>m.split(';')[0]+')').slice(0,90),
+    'Speicher: '+(idb?'IndexedDB':'localStorage')+' · Modell: '+S.settings.model,
+    `Bestand: ${S.rechnungen.length} Rechnungen, ${S.bescheide.length} Bescheide, ${S.boni.length} Boni`,
+    'Status: '+Object.entries(cnt).map(([k,v])=>STATUS[k].l+' '+v).join(', '),'',
+    'Wünsche/Probleme:',...(S.feedback.length?S.feedback.map(f=>`- ${f.text} (${dDE(f.datum)})`):['- keine']),'',
+    'Fehlerprotokoll:',...(S.log.length?S.log.map(l=>`- ${l.d} ${l.m}`):['- keine'])].join('\n');
 }
 
 /* ================= Rechnung: Detail / Bearbeiten ================= */
@@ -634,6 +761,7 @@ function openRechnung(id,preset){
   openModal(`<h3>${isNew?'Neue Rechnung':esc(r.arzt||r.beschreibung||'Rechnung')}</h3>
   ${!isNew?`<div class="sub"><span class="badge b-${c.status}">${STATUS[c.status].l}</span></div>`:''}
   ${w?`<div class="banner rot">⚖️ Beihilfe ${eur(w.kuerzung)} unter Soll. Widerspruch möglich bis ${dDE(w.frist)} (noch ${w.tage} Tage).</div>`:''}
+  ${!isNew?ratHTML(r):''}
   <div class="grid2">
     <label class="f">Person<select id="rd_person">${personOptions(r.personId,'– bitte wählen –')}</select></label>
     <label class="f">Rechnungsdatum<input type="date" id="rd_datum" value="${esc(r.datum)}"></label>
@@ -648,7 +776,7 @@ function openRechnung(id,preset){
   </div></div>
   <div class="sec"><h4>🏛️ Beihilfe ${bh.bescheidId?'<span class="pill">aus Bescheid</span>':''}</h4><div class="grid2">
     <label class="f">Bescheiddatum<input type="date" id="rd_bDatum" value="${esc(bh.datum||'')}"></label>
-    <label class="f">Satz % <span class="muted" style="font-weight:400">(Standard ${P(r.personId)?.satz??'–'})</span><input inputmode="numeric" id="rd_bSatz" value="${esc(numIn(num(bh.satz)))}"></label>
+    <label class="f">Satz % <span class="muted" style="font-weight:400">(Std. ${P(r.personId)?.satz??'–'})</span><input inputmode="numeric" id="rd_bSatz" value="${esc(numIn(num(bh.satz)))}"></label>
     <label class="f">Beihilfefähig (€)<input inputmode="decimal" id="rd_bFaehig" value="${esc(numIn(num(bh.beihilfefaehig)))}"></label>
     <label class="f">Erstattet (€)<input inputmode="decimal" id="rd_bErst" value="${esc(numIn(num(bh.erstattet)))}"></label>
     <label class="f span2">Kürzungsgrund<input id="rd_bGrund" value="${esc(bh.grund||'')}"></label>
@@ -787,7 +915,7 @@ async function runAnalyze(){
     Q={items,i:0,ignored};
     openReview(items[0].res,items[0].pages);
   }catch(e){
-    delete ov.dataset.lock; btn.disabled=false;
+    delete ov.dataset.lock; btn.disabled=false; logErr('Scan ('+PAGES.length+' Dateien): '+(e.message||e));
     st.innerHTML=`<div class="banner rot" style="margin:0">${esc(e.message||String(e))}</div>`;
   }
 }
@@ -905,7 +1033,7 @@ async function confirmReview(){
       const erst=num(g('erst')); if(erst==null){alert(`Position ${i}: Bitte den erstatteten Betrag angeben (0 bei Ablehnung).`);return;}
       const personId=g('person'), rbetrag=num(g('rbetrag'));
       if(zu==='__new'){ if(!personId){alert(`Position ${i}: Bitte die Person auswählen.`);return;} if(rbetrag==null){alert(`Position ${i}: Bitte den Rechnungsbetrag angeben.`);return;} }
-      plan.push({zu,personId,rdatum:g('rdatum'),rbetrag,erst,faehig:num(g('faehig')),satz:num(g('satz')),le:g('le').trim(),grund:g('grund').trim()});
+      plan.push({beleg:String((RV.res.bescheid&&RV.res.bescheid.positionen&&RV.res.bescheid.positionen[Number(card.dataset.i)]||{}).beleg||''),zu,personId,rdatum:g('rdatum'),rbetrag,erst,faehig:num(g('faehig')),satz:num(g('satz')),le:g('le').trim(),grund:g('grund').trim()});
     }
     if(!plan.length){alert('Keine Position zum Übernehmen.');return;}
     const b={id:uid(),typ,datum,antragsnr:antrag,gesamt:num($('#rv_gesamt').value),dateiIds:await storePages(pages),positionen:[]};
@@ -916,7 +1044,7 @@ async function confirmReview(){
         r={id:uid(),personId:p.personId,datum:p.rdatum,betrag:p.rbetrag,arzt:p.le,nummer:'',beschreibung:'',dateiIds:[],eingereichtB:null,eingereichtP:null,beihilfe:null,pkv:null,akzeptiert:false,notiz:''};
         S.rechnungen.push(r);
       }else{ r=S.rechnungen.find(x=>x.id===p.zu); if(!r) continue; if(p.personId&&!r.personId) r.personId=p.personId; }
-      r[k]=typ==='beihilfe'?{datum,erstattet:p.erst,beihilfefaehig:p.faehig,satz:p.satz,grund:p.grund,bescheidId:b.id}:{datum,erstattet:p.erst,grund:p.grund,bescheidId:b.id};
+      r[k]=typ==='beihilfe'?{datum,erstattet:p.erst,beihilfefaehig:p.faehig,satz:p.satz,grund:p.grund,beleg:p.beleg,bescheidId:b.id}:{datum,beleg:p.beleg,erstattet:p.erst,grund:p.grund,bescheidId:b.id};
       b.positionen.push({rechnungId:r.id,erstattet:p.erst,grund:p.grund});
     }
     S.bescheide.push(b); await save(); nextReview('uebersicht',`Bescheid mit ${b.positionen.length} Position${b.positionen.length>1?'en':''} übernommen`);
@@ -1004,9 +1132,14 @@ const A={
   addPerson:()=>{S.personen.push({id:'p_'+uid(),name:'Neue Person',kuerzel:'',satz:80});render();},
   delPerson:async el=>{const id=el.dataset.arg;if(S.rechnungen.some(r=>r.personId===id)){alert('Diese Person hat Rechnungen und kann nicht entfernt werden.');return;}if(!confirm('Person entfernen?'))return;S.personen=S.personen.filter(p=>p.id!==id);await save();render();},
   savePersons:async()=>{$$('#pers [data-pid]').forEach(row=>{const p=P(row.dataset.pid);if(!p)return;p.name=$('[data-k="name"]',row).value.trim()||p.name;p.kuerzel=$('[data-k="kuerzel"]',row).value.trim().toUpperCase();const s=num($('[data-k="satz"]',row).value);if(s!=null)p.satz=s;});await save();render();toast('Gespeichert');},
-  saveSettings:async()=>{S.settings.pkvName=$('#set_pkv').value.trim()||'PKV';S.settings.beihilfeName=$('#set_bh').value.trim()||'Beihilfe';S.settings.familie=$('#set_fam').value.trim();await save();render();toast('Gespeichert');},
+  saveSettings:async()=>{S.settings.pkvName=$('#set_pkv').value.trim()||'PKV';S.settings.beihilfeName=$('#set_bh').value.trim()||'Beihilfe';S.settings.familie=$('#set_fam').value.trim();S.settings.beihilfeNr=$('#set_bnr').value.trim();S.settings.versNr=$('#set_vnr').value.trim();S.settings.absender=$('#set_abs').value.trim();S.settings.beihilfeAnschrift=$('#set_bha').value.trim();await save();render();toast('Gespeichert');},
   export:()=>exportBackup(),
   import:()=>$('#inImport').click(),
+  brief:el=>openBrief(el.dataset.arg),
+  addFb:async()=>{const t=$('#fb_text').value.trim();if(!t)return;S.feedback.push({text:t,datum:today()});await save();render();toast('Notiert');},
+  delFb:async el=>{S.feedback.splice(Number(el.dataset.arg),1);await save();render();},
+  clearLog:async()=>{S.log=[];await save();render();},
+  copyFb:async()=>{const t=feedbackReport();try{await navigator.clipboard.writeText(t);toast('Bericht kopiert – jetzt im Chat einfügen');}catch(e){openModal(`<h3>Feedback-Bericht</h3><div class="sub">Text markieren und kopieren.</div><textarea rows="14">${esc(t)}</textarea><div class="acts"><button class="btn" data-act="close">Schließen</button></div>`);}},
   wipe:async()=>{if(!confirm('Wirklich ALLE Daten löschen?'))return;if(prompt('Zur Bestätigung LÖSCHEN eintippen:')!=='LÖSCHEN')return;await Store.clearFiles();const keep=S.personen,set=S.settings;S=DEFAULT_STATE();S.personen=keep;S.settings=set;await save();render();toast('Alle Daten gelöscht');}
 };
 document.addEventListener('click',e=>{
